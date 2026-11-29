@@ -23,7 +23,4 @@ this file is where notes are written *before* a release, not an archive.
 
 - CI: every job has a timeout (about 3× its longest recent run), so a hang stops instead of running for 6 hours.
 
-- Tests: the check that every picture in the repository is free of EXIF, XMP and
-  IPTC (no GPS position, camera or dates) now covers every picture, including the
-  icons in `public/` and `design/`, not only `originals/` and `public/img/`.
 
