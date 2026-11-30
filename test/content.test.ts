@@ -170,7 +170,7 @@ describe('pictures in the repository', () => {
   // The repo is public and camera photos carry GPS coordinates, the camera and
   // the time in EXIF. Every picture committed must be clean, wherever it sits:
   // originals/ and public/img/, but also the icons in public/ and design/
-  // (widened 2026-11-26 after art's originals turned out to carry GPS).
+  // (widened 2026-11-24 after art's originals turned out to carry GPS).
   const files = ['originals', 'public', 'design']
     .map((d) => path.join(ROOT, d))
     .filter((d) => fs.existsSync(d))

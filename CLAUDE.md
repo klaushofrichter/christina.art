@@ -201,8 +201,10 @@ test polls until the live `/health` reports the version that run stamped.
 Notes: `## [Unreleased]` in `CHANGELOG.md`, then the commits since the last
 release, then "Verified at release" from the smoke test
 (`scripts/release-notes.sh`, renderable locally with stub values; see its
-header). **Empty `[Unreleased]` as part of promoting**:
-`scripts/check-changelog.sh` fails `test` on a PR into `production` that
+header). After the release the deploy takes the notes it published out of
+`[Unreleased]` on `main` (`scripts/clear-unreleased.sh`, copied from art; a
+note merged after the promotion stays). If that step warns, clear them by
+hand: `scripts/check-changelog.sh` fails `test` on a PR into `production` that
 would republish the previous notes.
 
 ## Node 26, in three places that move together
