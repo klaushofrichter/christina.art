@@ -21,6 +21,3 @@ this file is where notes are written *before* a release, not an archive.
      non-blank line under the heading is published, placeholders included. -->
 ## [Unreleased]
 
-- Releases: the deploy now takes the notes it published out of `CHANGELOG.md` on `main`, so the next promotion no longer stops at the changelog check.
-
-
