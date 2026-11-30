@@ -11,14 +11,16 @@ this file is where notes are written *before* a release, not an archive.
 
 <!-- Anything under Unreleased is prepended to the next release's notes.
 
-     CLEAR THIS AFTER A RELEASE. The release step reads this file and never
-     writes it, so entries left here go out again with the next release
-     (scripts/check-changelog.sh fails a PR into production that would do so).
+     After each release, deploy-production.yml takes the notes it just
+     published out of this section on main (scripts/clear-unreleased.sh), so
+     nothing needs clearing by hand. If that step warns, clear them yourself:
+     scripts/check-changelog.sh fails a PR into production that would publish
+     them again.
 
      Leave the section genuinely empty when there is nothing to say: every
-     non-blank line under the heading is published, placeholders included.
-
-     Currently empty. Last released: v2026.11.12.1. -->
+     non-blank line under the heading is published, placeholders included. -->
 ## [Unreleased]
+
+- Releases: the deploy now takes the notes it published out of `CHANGELOG.md` on `main`, so the next promotion no longer stops at the changelog check.
 
 

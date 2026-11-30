@@ -2,9 +2,10 @@
 # Refuse to release notes that have already been published.
 #
 # Release notes are whatever sits under `## [Unreleased]` in CHANGELOG.md,
-# followed by the commits since the last release. deploy-production.yml reads
-# that section and never writes to it, so nothing empties it: unless a person
-# does, the next release republishes the last one's notes word for word.
+# followed by the commits since the last release. deploy-production.yml takes
+# the published lines out of that section on main after each release
+# (scripts/clear-unreleased.sh); when that step fails, or a promotion races it,
+# the next release would republish the last one's notes word for word.
 #
 # In the art repo, where this script comes from, that happened five times
 # despite being written down twice, which is the argument for checking it here
