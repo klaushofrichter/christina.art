@@ -45,9 +45,23 @@ export type Site = {
 
 /** The compiled content the server reads: the three source files and the
  *  image manifest, checked and merged by `npm run build` (scripts/build-content.ts). */
-export const COMPILED = path.join(__dirname, 'content.json');
+const COMPILED = path.join(__dirname, 'content.json');
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A picture derivative's file name, as `npm run images` writes it and the
+ *  page names it: "<slug>-<width>.<hash>.<ext>". The one place this format
+ *  is spelled out. */
+export function derivativeName(slug: string, width: number, hash: string, ext: string): string {
+  return `${slug}-${width}.${hash}.${ext}`;
+}
+
+/** "11 works, 5 exhibitions, 3 bio paragraphs, DEMO (placeholder data)":
+ *  what the build and the sheet check report. */
+export function describeSite(site: Site): string {
+  return `${site.works.length} works, ${site.exhibitions.length} exhibitions, ` +
+    `${site.about.length} bio paragraphs${site.demo ? ', DEMO (placeholder data)' : ''}`;
+}
 
 /** A work's year: a whole number from 1900 to 2200. */
 export function isYear(n: number): boolean {
@@ -158,7 +172,7 @@ export function loadCompiled(file: string = COMPILED): Site {
 
 /** The site's calendar day: Central time, as the release versions are. A
  *  UTC date would close a show at 6 or 7 in the evening of its last day. */
-export const SITE_TIMEZONE = 'America/Chicago';
+const SITE_TIMEZONE = 'America/Chicago';
 
 export function siteDate(at: Date = new Date()): string {
   // en-CA formats as YYYY-MM-DD.

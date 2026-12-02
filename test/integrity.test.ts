@@ -9,7 +9,8 @@ import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { HtmlValidate } from 'html-validate';
 import { createApp } from '../src/app';
-import { loadSite } from '../src/content';
+import { derivativeName, loadSite } from '../src/content';
+import { pageUrls } from './helpers';
 
 const site = loadSite();
 // One app for the whole file: building one hashes the client files.
@@ -19,12 +20,7 @@ const ROOT = path.join(__dirname, '..');
 
 /** Every same-origin URL a page names: src, srcset entries and href. */
 function referencedUrls(html: string): string[] {
-  const urls = new Set<string>();
-  for (const m of html.matchAll(/\s(?:src|href)="([^"]+)"/g)) urls.add(m[1]);
-  for (const m of html.matchAll(/\ssrcset="([^"]+)"/g)) {
-    for (const part of m[1].split(',')) urls.add(part.trim().split(/\s+/)[0]);
-  }
-  return [...urls].filter((u) => u.startsWith('/') && !u.startsWith('//'));
+  return [...new Set(pageUrls(html))].filter((u) => u.startsWith('/') && !u.startsWith('//'));
 }
 
 describe('every file the page refers to', () => {
@@ -85,7 +81,7 @@ describe('transport', () => {
 
   it('does not recompress pictures', async () => {
     const w = site.works[0];
-    const res = await request(app()).get(`/img/${w.slug}-${w.image.widths[0]}.${w.image.hash}.avif`).set('Accept-Encoding', 'gzip, br');
+    const res = await request(app()).get(`/img/${derivativeName(w.slug, w.image.widths[0], w.image.hash, 'avif')}`).set('Accept-Encoding', 'gzip, br');
     expect(res.headers['content-encoding']).toBeUndefined();
   });
 

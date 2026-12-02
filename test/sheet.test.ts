@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
-import { jsonToTables, parseCsv, tablesToJson, toCsv, Tables } from '../scripts/sheet-format';
+import { jsonToTables, mapTabs, parseCsv, tablesToJson, toCsv, Tables } from '../scripts/sheet-format';
 
 const CONTENT = path.join(__dirname, '..', 'content');
 const files = {
@@ -12,12 +12,7 @@ const files = {
 
 /** Through CSV text, as the sheet would hand it back. */
 function viaCsv(t: Tables): Tables {
-  return {
-    meta: parseCsv(toCsv(t.meta)),
-    bio: parseCsv(toCsv(t.bio)),
-    works: parseCsv(toCsv(t.works)),
-    exhibitions: parseCsv(toCsv(t.exhibitions)),
-  };
+  return mapTabs((tab) => parseCsv(toCsv(t[tab])));
 }
 
 describe('sheet <-> content files', () => {

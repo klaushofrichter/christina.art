@@ -3,9 +3,8 @@ import os from 'os';
 import path from 'path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import sharp from 'sharp';
-import { CONTENT_DIR, isCalendarDate, loadSite, splitExhibitions } from '../src/content';
+import { CONTENT_DIR, derivativeName, isCalendarDate, loadSite, splitExhibitions } from '../src/content';
 import { dateRange, renderHome } from '../src/views/page';
-import { derivativeSlug } from '../scripts/images';
 
 const ROOT = path.join(__dirname, '..');
 
@@ -29,7 +28,7 @@ describe('content/*.json', () => {
     for (const w of site.works) {
       for (const width of w.image.widths) {
         for (const ext of ['avif', 'webp', 'jpg']) {
-          const file = path.join(ROOT, 'public', 'img', `${w.slug}-${width}.${w.image.hash}.${ext}`);
+          const file = path.join(ROOT, 'public', 'img', derivativeName(w.slug, width, w.image.hash, ext));
           expect(fs.existsSync(file), file).toBe(true);
         }
       }
@@ -152,17 +151,6 @@ describe('exhibitions', () => {
     expect(dateRange('2027-03-12', '2027-04-25')).toBe('12 March – 25 April 2027');
     expect(dateRange('2026-05-08', '2026-05-30')).toBe('8 – 30 May 2026');
     expect(dateRange('2026-12-04', '2027-01-15')).toBe('4 December 2026 – 15 January 2027');
-  });
-});
-
-describe('the picture pipeline', () => {
-  it('knows whose derivative a file is, even when one slug starts another', () => {
-    expect(derivativeSlug('poppies-480.0123abcd45.avif')).toBe('poppies');
-    expect(derivativeSlug('poppies-2-480.0123abcd45.avif')).toBe('poppies-2');
-    expect(derivativeSlug('003-b-1200.0123abcd45.jpg')).toBe('003-b');
-    expect(derivativeSlug('artist-400.0123abcd45.webp')).toBe('artist');
-    expect(derivativeSlug('notes.txt')).toBeNull();
-    expect(derivativeSlug('poppies-480.avif')).toBeNull();
   });
 });
 

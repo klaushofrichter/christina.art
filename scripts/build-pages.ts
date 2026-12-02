@@ -26,7 +26,7 @@ import { appVersion } from '../src/version';
 import { renderHome, renderNotFound } from '../src/views/page';
 
 /** frame-ancestors is ignored (and warned about) in a <meta> CSP. */
-export const META_CSP = CSP.split('; ')
+const META_CSP = CSP.split('; ')
   .filter((d) => !d.startsWith('frame-ancestors'))
   .join('; ');
 
@@ -40,7 +40,7 @@ export function rebase(html: string, base: string): string {
 }
 
 /** The changes a static host needs: CSP as a meta, noindex. */
-export function forPages(html: string, base: string): string {
+function forPages(html: string, base: string): string {
   const head =
     `<meta http-equiv="Content-Security-Policy" content="${META_CSP}">\n` +
     (html.includes('name="robots"') ? '' : '<meta name="robots" content="noindex">\n');

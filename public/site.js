@@ -88,8 +88,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const pic = figure.querySelector('picture').cloneNode(true);
     for (const el of pic.querySelectorAll('source, img')) el.sizes = '100vw';
     const img = pic.querySelector('img');
-    img.loading = 'eager';
-    img.style.backgroundColor = img.dataset.color || '';
+    img.loading = 'eager'; // the colour behind it came with the clone
     return pic;
   }
 
