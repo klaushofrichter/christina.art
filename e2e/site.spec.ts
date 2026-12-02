@@ -205,6 +205,35 @@ test('@live the phone Back button closes the enlarged view, not the site', async
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
 
+test('a reload while the enlarged view is open leaves no stray history behind', async ({ page, isMobile }) => {
+  await page.goto('/');
+  await press(page, isMobile, page.locator('figure.work .frame').first());
+  await expect(page).toHaveURL(/#view-1$/);
+  await page.reload();
+  await expect(page).not.toHaveURL(/#view-/);
+  const box = page.locator('dialog.lightbox');
+  await press(page, isMobile, page.locator('figure.work .frame').nth(1));
+  await expect(box).toBeVisible();
+  await press(page, isMobile, box.locator('.lb-close'));
+  await expect(box).toBeHidden();
+  await expect(page).not.toHaveURL(/#view-/);
+});
+
+test('closing and at once opening another work keeps the new one open', async ({ page, isMobile }) => {
+  await page.goto('/');
+  const box = page.locator('dialog.lightbox');
+  await press(page, isMobile, page.locator('figure.work .frame').first());
+  await expect(box).toBeVisible();
+  // Both in one task, before the history.back() of the close can land.
+  await page.evaluate(() => {
+    (document.querySelector('dialog.lightbox .lb-close') as HTMLElement).click();
+    (document.querySelectorAll('figure.work .frame')[1] as HTMLElement).click();
+  });
+  await page.waitForTimeout(500);
+  await expect(box).toBeVisible();
+  await expect(box.locator('.count')).toHaveText(/^2 \//);
+});
+
 test('@live an unknown page is a 404 with a way home', async ({ page, isMobile }) => {
   const response = await page.goto('/does-not-exist');
   expect(response?.status()).toBe(404);

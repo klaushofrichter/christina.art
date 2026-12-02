@@ -168,6 +168,25 @@ describe('www redirect', () => {
     expect(res.headers.location).toBe('https://christinaschwarz.art/');
   });
 
+  it('serves a request that names no host at all, instead of failing', async () => {
+    // supertest always sends Host; a raw HTTP/1.0 request may not.
+    const net = await import('net');
+    const server = app().listen(0);
+    try {
+      const port = (server.address() as import('net').AddressInfo).port;
+      const status = await new Promise<string>((resolve, reject) => {
+        const s = net.connect(port, '127.0.0.1', () => s.write('GET / HTTP/1.0\r\n\r\n'));
+        let out = '';
+        s.on('data', (d) => (out += d));
+        s.on('end', () => resolve(out.split('\r\n')[0]));
+        s.on('error', reject);
+      });
+      expect(status).toMatch(/^HTTP\/1\.[01] 200/);
+    } finally {
+      server.close();
+    }
+  });
+
   it('leaves the canonical name alone', async () => {
     expect((await request(app()).get('/').set('Host', 'christinaschwarz.art')).status).toBe(200);
   });

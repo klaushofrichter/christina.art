@@ -83,6 +83,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const count = dialog.querySelector('.count');
   let index = 0;
   let opener = null;
+  // A reload keeps the history entry of an open view; it is not ours anymore.
+  if (history.state && history.state.lightbox) history.replaceState(null, '', location.pathname + location.search);
+  // history.back() is asynchronous: its popstate must not close a view opened
+  // again before it arrived.
+  let backPending = false;
 
   function enlarged(figure) {
     const pic = figure.querySelector('picture').cloneNode(true);
@@ -116,7 +121,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!dialog.open) return;
     dialog.close();
     document.body.classList.remove('locked');
-    if (!fromHistory && history.state && history.state.lightbox) history.back();
+    if (!fromHistory && history.state && history.state.lightbox) {
+      backPending = true;
+      history.back();
+    }
     if (opener) opener.focus({ preventScroll: true });
   }
 
@@ -148,7 +156,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (ev.key === 'ArrowRight') step(1);
     else if (ev.key === 'ArrowLeft') step(-1);
   });
-  window.addEventListener('popstate', () => close(true));
+  window.addEventListener('popstate', () => {
+    if (backPending) backPending = false; // our own close, already done
+    else close(true);
+  });
 
   // Swipe: a mostly horizontal drag of 50px or more pages; anything else is
   // left to the browser (pinch-zoom, vertical scroll).

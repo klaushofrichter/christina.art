@@ -78,13 +78,27 @@ export function isCalendarDate(s: string): boolean {
   return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
 }
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
 function readJson(dir: string, name: string): Record<string, unknown> {
   const file = path.join(dir, name);
+  let data: unknown;
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
+    data = JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch (err) {
     throw new Error(`content/${name}: ${(err as Error).message}`);
   }
+  if (!isObject(data)) throw new Error(`content/${name}: must be a JSON object`);
+  return data;
+}
+
+/** Each entry of a list, checked to be an object, so a stray value fails
+ *  with the file's name rather than a bare TypeError. */
+function entries(file: string, list: unknown[]): Record<string, unknown>[] {
+  return list.map((e, i) => {
+    if (!isObject(e)) throw new Error(`content/${file}: entry ${i + 1} is not an object`);
+    return e;
+  });
 }
 
 /** Reads the three content files plus the generated image manifest, and
@@ -115,7 +129,7 @@ export function loadSite(dir: string = CONTENT_DIR): Site {
   if (!Array.isArray(exFile.exhibitions)) throw new Error('content/exhibitions.json: "exhibitions" must be a list');
 
   const seen = new Set<string>();
-  const works: Work[] = (worksFile.works as Record<string, unknown>[]).map((w, i) => {
+  const works: Work[] = entries('works.json', worksFile.works).map((w, i) => {
     const slug = String(w.image ?? '');
     const image = images.works?.[slug];
     if (!image) throw new Error(`content/works.json: work ${i + 1} names image "${slug}", which images.json does not have`);
@@ -136,7 +150,7 @@ export function loadSite(dir: string = CONTENT_DIR): Site {
     };
   });
 
-  const exhibitions: Exhibition[] = (exFile.exhibitions as Record<string, unknown>[]).map((e) => {
+  const exhibitions: Exhibition[] = entries('exhibitions.json', exFile.exhibitions).map((e) => {
     for (const key of ['title', 'kind', 'venue', 'city', 'from', 'to']) {
       if (!e[key]) throw new Error(`content/exhibitions.json: an exhibition has no "${key}"`);
     }
