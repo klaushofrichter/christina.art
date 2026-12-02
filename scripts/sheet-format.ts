@@ -29,6 +29,11 @@ export type ContentFiles = { 'bio.json': string; 'works.json': string; 'exhibiti
 
 export const TABS = ['meta', 'bio', 'works', 'exhibitions'] as const;
 
+/** One table per tab, each from `read`. */
+export function mapTabs(read: (tab: keyof Tables) => Table): Tables {
+  return Object.fromEntries(TABS.map((tab) => [tab, read(tab)])) as Tables;
+}
+
 const HEADERS: Record<keyof Tables, string[]> = {
   meta: ['file', 'placeholder', '_note'],
   bio: ['key', 'value'],

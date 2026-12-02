@@ -87,7 +87,8 @@ test('@live every link on the page goes somewhere that works', async ({ page, re
     const url = new URL(href, origin);
     if (url.origin !== origin) continue; // none today; external links are not ours to test
     if (url.pathname.startsWith('/img/')) {
-      const res = await request.get(url.href);
+      // HEAD: each work links to its largest JPEG, megabytes apiece.
+      const res = await request.head(url.href);
       expect(res.status(), url.pathname).toBe(200);
       expect(res.headers()['content-type'], url.pathname).toMatch(/^image\//);
       continue;

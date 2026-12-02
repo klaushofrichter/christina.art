@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app';
-import { loadSite } from '../src/content';
+import { derivativeName, loadSite } from '../src/content';
 
 const site = loadSite();
 const app = () => createApp(site);
@@ -49,7 +49,7 @@ describe('GET /', () => {
       expect(res.text).toContain(`id="work-${w.slug}"`);
       expect(res.text).toContain(`<span class="title">${w.title}</span>`);
       for (const ext of ['avif', 'webp', 'jpg']) {
-        expect(res.text).toContain(`/img/${w.slug}-${w.image.widths[0]}.${w.image.hash}.${ext}`);
+        expect(res.text).toContain(`/img/${derivativeName(w.slug, w.image.widths[0], w.image.hash, ext)}`);
       }
     }
   });
@@ -77,7 +77,7 @@ describe('GET /', () => {
   it('runs no inline script, so the CSP can forbid it', async () => {
     const res = await request(app()).get('/');
     const inline = [...res.text.matchAll(/<script(?![^>]*\bsrc=)([^>]*)>/g)];
-    for (const m of inline) expect(m[1]).toContain('type="application/json"');
+    expect(inline).toEqual([]);
     expect(res.headers['content-security-policy']).toContain("script-src 'self'");
     expect(res.headers['content-security-policy']).not.toContain('unsafe-inline');
   });
@@ -138,7 +138,7 @@ describe('static files', () => {
 
   it('caches pictures for a year, as immutable', async () => {
     const w = site.works[0];
-    const res = await request(app()).get(`/img/${w.slug}-${w.image.widths[0]}.${w.image.hash}.avif`);
+    const res = await request(app()).get(`/img/${derivativeName(w.slug, w.image.widths[0], w.image.hash, 'avif')}`);
     expect(res.status).toBe(200);
     expect(res.type).toBe('image/avif');
     expect(res.headers['cache-control']).toContain('immutable');

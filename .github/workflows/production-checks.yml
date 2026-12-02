@@ -77,7 +77,7 @@ jobs:
           SMOKE_AT: 2099-01-01T00:00:00Z
         run: |
           set -euo pipefail
-          git fetch --quiet --tags --unshallow origin 2>/dev/null || git fetch --quiet --tags origin
+          git fetch --quiet --filter=blob:none --tags --unshallow origin 2>/dev/null || git fetch --quiet --tags origin
           scripts/release-notes.sh | tee /tmp/notes.md
           grep -q '### Verified at release' /tmp/notes.md
 
@@ -122,6 +122,13 @@ jobs:
       # Chrome source the runner image ships. One bad index there fails the
       # whole job (it did, 2026-09-09, in art), so drop the source we don't
       # use. The Chrome binary itself stays; Lighthouse uses it below.
+      # The browsers for this Playwright version, kept between runs (~400 MB).
+      # install still runs: it adds the system packages, which are not cached.
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install the browsers
         run: |
           sudo rm -f /etc/apt/sources.list.d/google-chrome.list \

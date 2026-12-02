@@ -28,8 +28,8 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { TABS, Tables, parseCsv, tablesToJson } from './sheet-format';
-import { loadSite } from '../src/content';
+import { TABS, Tables, mapTabs, parseCsv, tablesToJson } from './sheet-format';
+import { describeSite, loadSite } from '../src/content';
 
 const DEFAULT_SHEET = '1hdMzpoa5A8JrmHo70GWsRPYjOqpItfwZVrvAmQOGS_c';
 const DEFAULT_GIDS = 'meta=538870118,bio=532993124,works=838298317,exhibitions=684199705';
@@ -86,12 +86,11 @@ async function fetchTab(sheet: string, tab: string, gid: string | undefined): Pr
 async function readTables(): Promise<Tables> {
   const dir = arg('csv-dir');
   if (dir) {
-    const read = (tab: string) => {
+    return mapTabs((tab) => {
       const file = path.join(dir, `${tab}.csv`);
       if (!fs.existsSync(file)) throw new Error(`missing ${file}`);
       return parseCsv(fs.readFileSync(file, 'utf8'));
-    };
-    return { meta: read('meta'), bio: read('bio'), works: read('works'), exhibitions: read('exhibitions') };
+    });
   }
   const sheet = arg('sheet') ?? DEFAULT_SHEET;
   const token = await accessToken();
@@ -107,9 +106,8 @@ async function readTables(): Promise<Tables> {
     );
     const body = (await res.json()) as { valueRanges?: { values?: string[][] }[]; error?: { message: string } };
     if (!res.ok || !body.valueRanges) throw new Error(`Sheets API: HTTP ${res.status} ${body.error?.message ?? ''}`.trim());
-    const out: Partial<Tables> = {};
-    TABS.forEach((tab, i) => (out[tab] = (body.valueRanges![i].values ?? []).map((r) => r.map(String))));
-    return out as Tables;
+    const ranges = body.valueRanges;
+    return mapTabs((tab) => (ranges[TABS.indexOf(tab)].values ?? []).map((r) => r.map(String)));
   }
 
   // Without one: the CSV export, which works only for a sheet shared
@@ -124,9 +122,9 @@ async function readTables(): Promise<Tables> {
     );
   }
   console.log(`reading sheet ${sheet} anonymously (CSV export)`);
-  const out: Partial<Tables> = {};
-  for (const tab of TABS) out[tab] = parseCsv(await fetchTab(sheet, tab, gids[tab]));
-  return out as Tables;
+  const csv: Partial<Record<keyof Tables, string>> = {};
+  for (const tab of TABS) csv[tab] = await fetchTab(sheet, tab, gids[tab]);
+  return mapTabs((tab) => parseCsv(csv[tab]!));
 }
 
 async function main(): Promise<void> {
@@ -139,10 +137,7 @@ async function main(): Promise<void> {
     fs.copyFileSync(path.join(ROOT, 'content', 'images.json'), path.join(tmp, 'images.json'));
     for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(tmp, name), text);
     const site = loadSite(tmp);
-    console.log(
-      `sheet ok: ${site.works.length} works, ${site.exhibitions.length} exhibitions, ` +
-        `${site.about.length} bio paragraphs${site.demo ? ', DEMO (placeholder data)' : ''}`,
-    );
+    console.log(`sheet ok: ${describeSite(site)}`);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

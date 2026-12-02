@@ -1,5 +1,5 @@
 import { CANONICAL_ORIGIN } from '../site';
-import { Exhibition, ImageEntry, Site, siteDate, splitExhibitions } from '../content';
+import { Exhibition, ImageEntry, Site, derivativeName, siteDate, splitExhibitions } from '../content';
 import { appVersion } from '../version';
 
 export type Assets = { css: string; js: string };
@@ -7,7 +7,7 @@ export type Assets = { css: string; js: string };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
   'September', 'October', 'November', 'December'];
 
-export function esc(s: string): string {
+function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
@@ -25,7 +25,7 @@ export function dateRange(from: string, to: string): string {
 
 /** A derivative's URL, as npm run images names it. */
 function imgUrl(slug: string, img: ImageEntry, w: number, ext: string): string {
-  return `/img/${slug}-${w}.${img.hash}.${ext}`;
+  return `/img/${derivativeName(slug, w, img.hash, ext)}`;
 }
 
 function srcset(slug: string, img: ImageEntry, ext: string): string {
@@ -35,7 +35,7 @@ function srcset(slug: string, img: ImageEntry, ext: string): string {
 /** AVIF, then WebP, then JPEG: each browser takes the first it can show, at
  *  the width `sizes` says it will be drawn. width/height reserve the space
  *  before the picture arrives, so nothing jumps while the page loads. */
-export function picture(
+function picture(
   slug: string,
   img: ImageEntry,
   alt: string,
@@ -91,19 +91,19 @@ function sash(site: Site): string {
 `;
 }
 
+/** The works' height cap as site.css has it (.frame --cap: min(82svh, 1400px)),
+ *  in vh: never smaller than svh, so a browser fetches at most a little more. */
+const HEIGHT_CAP = 'min(82vh, 1400px)';
+
 export function renderHome(site: Site, assets: Assets, today: Date = new Date()): string {
   const { upcoming, past } = splitExhibitions(site.exhibitions, today);
-  // Each work is drawn at most 1100px wide and never wider than the column.
   // How wide each work is really drawn: the column (the screen less its
   // gutters, at most 1100px), but a tall picture is capped at 82% of the
   // screen height, which makes it narrower than the column. Telling the
   // browser so lets it fetch the smaller file it actually needs.
   const workSizes = (img: ImageEntry) => {
     const aspect = (img.width / img.height).toFixed(3);
-    // The height cap as site.css has it (--cap: min(82svh, 1400px)), in vh:
-    // never smaller than svh, so a browser fetches at most a little more.
-    const cap = `min(82vh, 1400px)`;
-    return `(min-width: 700px) min(1100px, calc(100vw - 64px), calc(${cap} * ${aspect})), min(calc(100vw - 32px), calc(${cap} * ${aspect}))`;
+    return `(min-width: 700px) min(1100px, calc(100vw - 64px), calc(${HEIGHT_CAP} * ${aspect})), min(calc(100vw - 32px), calc(${HEIGHT_CAP} * ${aspect}))`;
   };
   const works = site.works
     .map((w, i) => {

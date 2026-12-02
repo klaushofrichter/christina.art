@@ -21,8 +21,9 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import os from 'os';
 import sharp from 'sharp';
-import type { ImageEntry } from '../src/content';
+import { derivativeName, type ImageEntry } from '../src/content';
 
 const ROOT = path.join(__dirname, '..');
 const INCOMING = path.join(ROOT, 'images-incoming');
@@ -43,7 +44,7 @@ const SETTINGS_VERSION = 1;
 
 const IMAGE_EXT = /\.(jpe?g|png|webp|tiff?|heic|avif)$/i;
 
-export type ImageManifest = { works: Record<string, ImageEntry>; artist: ImageEntry | null };
+type ImageManifest = { works: Record<string, ImageEntry>; artist: ImageEntry | null };
 
 /** Upright, sRGB, bounded, metadata-free JPEG. sharp writes no EXIF, XMP or
  *  IPTC unless asked to (withMetadata / keepExif), and none is asked for. */
@@ -57,13 +58,6 @@ async function toMaster(src: string, dest: string): Promise<void> {
     .toBuffer();
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, buf);
-}
-
-/** The slug a derivative file belongs to ("poppies-2-480.0123abcd45.avif" →
- *  "poppies-2"), or null for a file that is not a derivative. */
-export function derivativeSlug(name: string): string | null {
-  const m = name.match(/^(.+)-\d+\.[0-9a-f]{10}\.(avif|webp|jpg)$/);
-  return m ? m[1] : null;
 }
 
 function slugOf(file: string): string {
@@ -102,7 +96,25 @@ function mutedHex(r: number, g: number, b: number): string {
   return `#${hex(mix(r, 200))}${hex(mix(g, 194))}${hex(mix(b, 186))}`;
 }
 
-async function derive(master: string, slug: string, widthsWanted: number[]): Promise<ImageEntry> {
+/** One derivative file still to be written. */
+type Encode = { file: string; bytes: Buffer; width: number; encode: (s: sharp.Sharp) => sharp.Sharp };
+
+const ENCODERS: [string, (s: sharp.Sharp) => sharp.Sharp][] = [
+  ['avif', (s) => s.avif({ quality: QUALITY.avif, effort: 6 })],
+  ['webp', (s) => s.webp({ quality: QUALITY.webp, effort: 6 })],
+  ['jpg', (s) => s.jpeg({ quality: QUALITY.jpeg, mozjpeg: true, progressive: true })],
+];
+
+/** A master's manifest entry, the derivative names it needs (`keep`), and
+ *  those of them not on disk yet (`todo`; names carry the hash, so an
+ *  existing file is current). */
+async function derive(
+  master: string,
+  slug: string,
+  widthsWanted: number[],
+  keep: Set<string>,
+  todo: Encode[],
+): Promise<ImageEntry> {
   const bytes = fs.readFileSync(master);
   const meta = await sharp(bytes).metadata();
   const width = meta.width!;
@@ -120,32 +132,13 @@ async function derive(master: string, slug: string, widthsWanted: number[]): Pro
     widths = [...widths, width];
   }
 
-  const keep = new Set<string>();
-  for (const w of widths) {
-    const base = `${slug}-${w}.${hash}`;
-    // Only for a missing file: names carry the hash, so an existing file is
-    // current. (clone() shares the input and settings, not decoded pixels:
-    // each format still decodes the master once.)
-    let resized: sharp.Sharp | null = null;
-    const encoders: [string, (s: sharp.Sharp) => sharp.Sharp][] = [
-      [`${base}.avif`, (s) => s.avif({ quality: QUALITY.avif, effort: 6 })],
-      [`${base}.webp`, (s) => s.webp({ quality: QUALITY.webp, effort: 6 })],
-      [`${base}.jpg`, (s) => s.jpeg({ quality: QUALITY.jpeg, mozjpeg: true, progressive: true })],
-    ];
-    for (const [name, encode] of encoders) {
+  for (const width of widths) {
+    for (const [ext, encode] of ENCODERS) {
+      const name = derivativeName(slug, width, hash, ext);
       keep.add(name);
       const file = path.join(OUT, name);
-      if (fs.existsSync(file)) continue;
-      resized ??= sharp(bytes).resize({ width: w, withoutEnlargement: true });
-      fs.writeFileSync(file, await encode(resized.clone()).toBuffer());
+      if (!fs.existsSync(file)) todo.push({ file, bytes, width, encode });
     }
-  }
-  // Drop this picture's derivatives from earlier settings or an older master.
-  // Matched by the exact name pattern, not a prefix: a prefix would also take
-  // the files of a work whose slug merely starts the same ("poppies" would
-  // delete "poppies-2-…").
-  for (const name of fs.readdirSync(OUT)) {
-    if (derivativeSlug(name) === slug && !keep.has(name)) fs.rmSync(path.join(OUT, name));
   }
 
   const { dominant } = await sharp(bytes).stats();
@@ -219,21 +212,35 @@ async function main(): Promise<void> {
   fs.mkdirSync(OUT, { recursive: true });
 
   const manifest: ImageManifest = { works: {}, artist: null };
+  const keep = new Set<string>();
+  const todo: Encode[] = [];
   const masters = fs.existsSync(WORKS_DIR) ? fs.readdirSync(WORKS_DIR).filter((n) => n.endsWith('.jpg')).sort() : [];
   for (const name of masters) {
     const slug = slugOf(name);
-    manifest.works[slug] = await derive(path.join(WORKS_DIR, name), slug, WORK_WIDTHS);
+    manifest.works[slug] = await derive(path.join(WORKS_DIR, name), slug, WORK_WIDTHS, keep, todo);
     console.log(`works/${slug}: ${manifest.works[slug].widths.join(', ')}`);
   }
   if (fs.existsSync(PORTRAIT)) {
-    manifest.artist = await derive(PORTRAIT, 'artist', PORTRAIT_WIDTHS);
+    manifest.artist = await derive(PORTRAIT, 'artist', PORTRAIT_WIDTHS, keep, todo);
     console.log(`artist: ${manifest.artist.widths.join(', ')}`);
   }
-  // Remove derivatives whose master no longer exists.
-  const slugs = new Set([...Object.keys(manifest.works), 'artist']);
+
+  // The missing files, encoded a few at a time: AVIF at effort 6 is nearly
+  // all of the time and uses about one core per file.
+  let next = 0;
+  const worker = async () => {
+    while (next < todo.length) {
+      const { file, bytes, width, encode } = todo[next++];
+      fs.writeFileSync(file, await encode(sharp(bytes).resize({ width, withoutEnlargement: true })).toBuffer());
+      console.log(`wrote ${path.basename(file)}`);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(os.availableParallelism(), todo.length) }, worker));
+
+  // Everything else in public/img is from an older master, older settings or
+  // a picture that is gone.
   for (const name of fs.readdirSync(OUT)) {
-    const slug = derivativeSlug(name) ?? name;
-    if (!slugs.has(slug)) fs.rmSync(path.join(OUT, name));
+    if (!keep.has(name)) fs.rmSync(path.join(OUT, name));
   }
 
   fs.writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2) + '\n');

@@ -21,3 +21,5 @@ this file is where notes are written *before* a release, not an archive.
      non-blank line under the heading is published, placeholders included. -->
 ## [Unreleased]
 
+- Housekeeping: `npm run images` encodes in parallel (about 3× faster) and sweeps stale pictures in one pass; picture file names are spelled out in one place; CI caches the test browsers.
+
