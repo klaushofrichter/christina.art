@@ -86,7 +86,9 @@ export function toCsv(table: Table): string {
 
 // ---------- sheet tables -> JSON files ----------
 
-function body(name: keyof Tables, table: Table): string[][] {
+/** The rows under the header, padded to the header's width, empty ones
+ *  dropped. Each keeps its row number in the sheet (`row`), for messages. */
+function body(name: keyof Tables, table: Table): (string[] & { row: number })[] {
   const [header, ...rows] = table;
   const want = HEADERS[name];
   const got = (header ?? []).map((h) => h.trim()).slice(0, want.length);
@@ -94,7 +96,7 @@ function body(name: keyof Tables, table: Table): string[][] {
     throw new Error(`tab "${name}": header must be ${want.join(' | ')}, found ${got.join(' | ') || '(nothing)'}`);
   }
   return rows
-    .map((r) => want.map((_, i) => r[i] ?? ''))
+    .map((r, i) => Object.assign(want.map((_, c) => r[c] ?? ''), { row: i + 2 }))
     .filter((r) => r.some((v) => v.trim() !== ''));
 }
 
@@ -154,8 +156,8 @@ export function tablesToJson(t: Tables): ContentFiles {
   };
 
   // works
-  const works = body('works', t.works).map((r, i) => {
-    const where = `works row ${i + 2}`;
+  const works = body('works', t.works).map((r) => {
+    const where = `works row ${r.row}`;
     const year = Number(r[2].trim());
     if (!isYear(year)) throw new Error(`${where}: year "${r[2]}" is not a year`);
     const w: Record<string, unknown> = {
@@ -170,8 +172,8 @@ export function tablesToJson(t: Tables): ContentFiles {
   if (!works.length) throw new Error('tab "works": no works');
 
   // exhibitions
-  const exhibitions = body('exhibitions', t.exhibitions).map((r, i) => {
-    const where = `exhibitions row ${i + 2}`;
+  const exhibitions = body('exhibitions', t.exhibitions).map((r) => {
+    const where = `exhibitions row ${r.row}`;
     const [title, kind, venue, city, from, to] = r.map((v) => v.trim());
     for (const [k, v] of [['from', from], ['to', to]] as const) {
       if (!isCalendarDate(v)) {

@@ -51,6 +51,13 @@ describe('sheet <-> content files', () => {
     expect(() => tablesToJson(t)).toThrow(/title is empty/);
   });
 
+  it('names the sheet row of a bad entry, counting the blank rows above it', () => {
+    const t = jsonToTables(files);
+    t.works.splice(2, 0, ['', '', '', '', '']);
+    t.works[4][2] = '20255';
+    expect(() => tablesToJson(t)).toThrow(/works row 5:/);
+  });
+
   it('turns the demo off when the meta tab says FALSE, and drops it when blank', () => {
     const t = jsonToTables(files);
     t.meta[1][1] = 'FALSE';

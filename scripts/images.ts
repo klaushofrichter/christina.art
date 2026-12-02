@@ -60,7 +60,7 @@ async function toMaster(src: string, dest: string): Promise<void> {
   fs.writeFileSync(dest, buf);
 }
 
-function slugOf(file: string): string {
+export function slugOf(file: string): string {
   return path
     .basename(file, path.extname(file))
     .toLowerCase()
@@ -68,10 +68,25 @@ function slugOf(file: string): string {
     .replace(/^-|-$/g, '');
 }
 
+/** The incoming pictures, checked before anything is written or removed:
+ *  two files that turn into the same slug would silently become one work (and
+ *  both inputs would be deleted), and `artist` is the portrait's. */
+export function checkIncoming(names: string[]): void {
+  const seen = new Map<string, string>();
+  for (const name of names) {
+    const slug = slugOf(name);
+    if (!slug || slug === 'artist') throw new Error(`images-incoming/${name}: rename it; "${slug}" cannot be a work's name`);
+    const other = seen.get(slug);
+    if (other) throw new Error(`images-incoming/${other} and ${name} would both become work "${slug}"; rename one`);
+    seen.set(slug, name);
+  }
+}
+
 async function importIncoming(): Promise<void> {
   if (fs.existsSync(INCOMING)) {
-    for (const name of fs.readdirSync(INCOMING).sort()) {
-      if (!IMAGE_EXT.test(name)) continue;
+    const names = fs.readdirSync(INCOMING).sort().filter((n) => IMAGE_EXT.test(n));
+    checkIncoming(names);
+    for (const name of names) {
       const src = path.join(INCOMING, name);
       const dest = path.join(WORKS_DIR, `${slugOf(name)}.jpg`);
       await toMaster(src, dest);

@@ -117,6 +117,8 @@ jobs:
           docker run -d --name site -p 8080:8080 christina-art:e2e
           for _ in $(seq 1 30); do curl -fs http://localhost:8080/health && break; sleep 1; done
           echo
+          curl -fs http://localhost:8080/health >/dev/null \
+            || { echo "::error::the image never became healthy"; docker logs site; exit 1; }
 
       # `--with-deps` runs `apt-get update`, which also reads the Google
       # Chrome source the runner image ships. One bad index there fails the
@@ -189,7 +191,7 @@ jobs:
             total=$((total + count))
             jq -r '.runs[] as $run | $run.results[]
               | . as $r
-              | ($run.tool.driver.rules[$r.rule.index // 0].id // $r.ruleId) as $rule
+              | ($r.ruleId // $run.tool.driver.rules[$r.rule.index].id // "unknown rule") as $rule
               | ($r.locations[0].physicalLocation) as $loc
               | "\($loc.artifactLocation.uri):\($loc.region.startLine // 0)  [\($rule)]  \($r.message.text)"' "$f" || true
           done

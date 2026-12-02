@@ -23,7 +23,8 @@ WWW="${WWW:-https://www.christinaschwarz.art}"
 IMAGE="${IMAGE:-ghcr.io/klaushofrichter/christina.art}"
 
 # Whatever was curated under [Unreleased], then the commits since the
-# previous release.
+# previous release, less the deploy's own "Clear the changelog" commits.
+changes() { git log --no-merges --invert-grep --grep='^Clear the changelog after v' --pretty='- %s' "$@"; }
 curated=$(scripts/unreleased-notes.sh)
 if [ -n "$curated" ]; then
   printf '%s\n\n' "$curated"
@@ -33,10 +34,10 @@ PREV=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 \
          --json tagName -q '.[0].tagName' 2>/dev/null || true)
 printf '### Changes\n\n'
 if [ -n "$PREV" ] && git rev-parse "$PREV" >/dev/null 2>&1; then
-  git log --no-merges --pretty='- %s' "${PREV}..HEAD"
+  changes "${PREV}..HEAD"
   printf '\n**Full diff**: %s/compare/%s...%s\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$PREV" "$TAG"
 else
-  git log --no-merges --pretty='- %s' -20
+  changes -20
 fi
 printf '\nImage: `%s:%s`\n' "$IMAGE" "$TAG"
 

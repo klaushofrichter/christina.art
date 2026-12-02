@@ -11,7 +11,8 @@ import { CANONICAL_ORIGIN } from './site';
  *  when the original host does arrive, either as Host or, with `trust proxy`
  *  set, as X-Forwarded-Host — both of which `req.hostname` reads. */
 export function canonicalHost(req: Request, res: Response, next: NextFunction): void {
-  if (req.hostname.toLowerCase().startsWith('www.')) {
+  // No Host at all (an HTTP/1.0 probe): Express 5 gives undefined, nothing to redirect.
+  if (req.hostname?.toLowerCase().startsWith('www.')) {
     res.redirect(301, CANONICAL_ORIGIN + req.originalUrl);
     return;
   }

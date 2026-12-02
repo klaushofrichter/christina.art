@@ -5,6 +5,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import sharp from 'sharp';
 import { CONTENT_DIR, derivativeName, isCalendarDate, loadSite, splitExhibitions } from '../src/content';
 import { dateRange, renderHome } from '../src/views/page';
+import { checkIncoming } from '../scripts/images';
 
 const ROOT = path.join(__dirname, '..');
 
@@ -42,6 +43,17 @@ describe('content/*.json', () => {
       (d.works as Record<string, unknown>[])[0].image = 'missing';
     });
     expect(() => loadSite(dir)).toThrow(/works\.json.*missing/);
+  });
+
+  it('names the file when an entry is not an object', () => {
+    let dir = contentWith('works.json', (d) => {
+      (d.works as unknown[]).push(null);
+    });
+    expect(() => loadSite(dir)).toThrow(/works\.json: entry \d+ is not an object/);
+    dir = contentWith('exhibitions.json', (d) => {
+      (d.exhibitions as unknown[]).push('x');
+    });
+    expect(() => loadSite(dir)).toThrow(/exhibitions\.json: entry \d+ is not an object/);
   });
 
   it('refuses an exhibition date that is not YYYY-MM-DD', () => {
@@ -151,6 +163,16 @@ describe('exhibitions', () => {
     expect(dateRange('2027-03-12', '2027-04-25')).toBe('12 March – 25 April 2027');
     expect(dateRange('2026-05-08', '2026-05-30')).toBe('8 – 30 May 2026');
     expect(dateRange('2026-12-04', '2027-01-15')).toBe('4 December 2026 – 15 January 2027');
+  });
+});
+
+describe('the picture pipeline', () => {
+  it('refuses incoming pictures that would become the same work, or the portrait', () => {
+    expect(() => checkIncoming(['Moon.jpg', 'poppies.png'])).not.toThrow();
+    expect(() => checkIncoming(['Moon.jpg', 'moon.png'])).toThrow(/Moon\.jpg and moon\.png.*"moon"/);
+    expect(() => checkIncoming(['A B.jpg', 'a-b.jpg'])).toThrow(/"a-b"/);
+    expect(() => checkIncoming(['artist.jpg'])).toThrow(/artist/);
+    expect(() => checkIncoming(['ßß.jpg'])).toThrow(/rename it/);
   });
 });
 
