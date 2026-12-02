@@ -45,9 +45,23 @@ export type Site = {
 
 /** The compiled content the server reads: the three source files and the
  *  image manifest, checked and merged by `npm run build` (scripts/build-content.ts). */
-export const COMPILED = path.join(__dirname, 'content.json');
+const COMPILED = path.join(__dirname, 'content.json');
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A picture derivative's file name, as `npm run images` writes it and the
+ *  page names it: "<slug>-<width>.<hash>.<ext>". The one place this format
+ *  is spelled out. */
+export function derivativeName(slug: string, width: number, hash: string, ext: string): string {
+  return `${slug}-${width}.${hash}.${ext}`;
+}
+
+/** "11 works, 5 exhibitions, 3 bio paragraphs, DEMO (placeholder data)":
+ *  what the build and the sheet check report. */
+export function describeSite(site: Site): string {
+  return `${site.works.length} works, ${site.exhibitions.length} exhibitions, ` +
+    `${site.about.length} bio paragraphs${site.demo ? ', DEMO (placeholder data)' : ''}`;
+}
 
 /** A work's year: a whole number from 1900 to 2200. */
 export function isYear(n: number): boolean {
@@ -64,13 +78,27 @@ export function isCalendarDate(s: string): boolean {
   return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
 }
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
 function readJson(dir: string, name: string): Record<string, unknown> {
   const file = path.join(dir, name);
+  let data: unknown;
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
+    data = JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch (err) {
     throw new Error(`content/${name}: ${(err as Error).message}`);
   }
+  if (!isObject(data)) throw new Error(`content/${name}: must be a JSON object`);
+  return data;
+}
+
+/** Each entry of a list, checked to be an object, so a stray value fails
+ *  with the file's name rather than a bare TypeError. */
+function entries(file: string, list: unknown[]): Record<string, unknown>[] {
+  return list.map((e, i) => {
+    if (!isObject(e)) throw new Error(`content/${file}: entry ${i + 1} is not an object`);
+    return e;
+  });
 }
 
 /** Reads the three content files plus the generated image manifest, and
@@ -101,7 +129,7 @@ export function loadSite(dir: string = CONTENT_DIR): Site {
   if (!Array.isArray(exFile.exhibitions)) throw new Error('content/exhibitions.json: "exhibitions" must be a list');
 
   const seen = new Set<string>();
-  const works: Work[] = (worksFile.works as Record<string, unknown>[]).map((w, i) => {
+  const works: Work[] = entries('works.json', worksFile.works).map((w, i) => {
     const slug = String(w.image ?? '');
     const image = images.works?.[slug];
     if (!image) throw new Error(`content/works.json: work ${i + 1} names image "${slug}", which images.json does not have`);
@@ -122,7 +150,7 @@ export function loadSite(dir: string = CONTENT_DIR): Site {
     };
   });
 
-  const exhibitions: Exhibition[] = (exFile.exhibitions as Record<string, unknown>[]).map((e) => {
+  const exhibitions: Exhibition[] = entries('exhibitions.json', exFile.exhibitions).map((e) => {
     for (const key of ['title', 'kind', 'venue', 'city', 'from', 'to']) {
       if (!e[key]) throw new Error(`content/exhibitions.json: an exhibition has no "${key}"`);
     }
@@ -158,7 +186,7 @@ export function loadCompiled(file: string = COMPILED): Site {
 
 /** The site's calendar day: Central time, as the release versions are. A
  *  UTC date would close a show at 6 or 7 in the evening of its last day. */
-export const SITE_TIMEZONE = 'America/Chicago';
+const SITE_TIMEZONE = 'America/Chicago';
 
 export function siteDate(at: Date = new Date()): string {
   // en-CA formats as YYYY-MM-DD.

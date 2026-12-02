@@ -3,6 +3,7 @@ import os from 'os';
 import path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildPages, rebase } from '../scripts/build-pages';
+import { pageUrls } from './helpers';
 
 const BASE = '/christina.art';
 let dir: string;
@@ -17,19 +18,11 @@ beforeAll(() => {
 });
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-/** Every URL the markup names: href, src and each srcset candidate. */
-function urls(html: string): string[] {
-  const out = [...html.matchAll(/\b(?:href|src)="([^"]*)"/g)].map((m) => m[1]);
-  for (const m of html.matchAll(/\bsrcset="([^"]*)"/g)) {
-    out.push(...m[1].split(',').map((c) => c.trim().split(/\s+/)[0]));
-  }
-  return out;
-}
 
 describe('the GitHub Pages copy', () => {
   it('names only files that are in it, under the base path', () => {
     for (const html of [home, notFound]) {
-      for (const u of urls(html)) {
+      for (const u of pageUrls(html)) {
         if (/^(https?:|mailto:|#)/.test(u)) continue;
         expect(u.startsWith(`${BASE}/`), `${u} is not under ${BASE}/`).toBe(true);
         const file = u.slice(BASE.length).split('?')[0];

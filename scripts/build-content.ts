@@ -10,13 +10,10 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { loadSite } from '../src/content';
+import { describeSite, loadSite } from '../src/content';
 
 const out = path.join(__dirname, '..', 'dist', 'content.json');
 const site = loadSite();
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(site));
-console.log(
-  `content: ${site.works.length} works, ${site.exhibitions.length} exhibitions, ` +
-    `${site.about.length} bio paragraphs${site.demo ? ', DEMO (placeholder data)' : ''} -> dist/content.json`,
-);
+console.log(`content: ${describeSite(site)} -> dist/content.json`);

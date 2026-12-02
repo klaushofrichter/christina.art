@@ -21,6 +21,6 @@ this file is where notes are written *before* a release, not an archive.
      non-blank line under the heading is published, placeholders included. -->
 ## [Unreleased]
 
-- Releases: the deploy now takes the notes it published out of `CHANGELOG.md` on `main`, so the next promotion no longer stops at the changelog check.
-
+- Housekeeping: `npm run images` encodes in parallel (about 3× faster) and sweeps stale pictures in one pass; picture file names are spelled out in one place; CI caches the test browsers.
+- Fixes from a code review: a request without a Host header is served instead of failing; the enlarged view stays open when closed and reopened quickly, and a reload no longer leaves a stray history entry; `npm run images` refuses incoming pictures that would overwrite each other or the portrait; content and sheet errors name the file and the right row.
 

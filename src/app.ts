@@ -14,7 +14,7 @@ export const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 /** Traefik → Kourier → queue-proxy → us. A CIDR list rather than a hop count,
  *  so an added hop fails safe instead of quietly trusting a visitor's header
  *  (the cluster rule; see kube-setup's "Building a New Service"). */
-export const TRUSTED_PROXIES = ['loopback', '10.42.0.0/16', '10.43.0.0/16'];
+const TRUSTED_PROXIES = ['loopback', '10.42.0.0/16', '10.43.0.0/16'];
 
 /** Everything comes from this origin. The one script is a file, never inline;
  *  the picture colours are set through the CSSOM, which style-src allows. */
@@ -80,7 +80,7 @@ export function createApp(site: Site = loadCompiled()): Express {
   // Picture file names carry a content hash, so they never change in place.
   app.use(
     '/img',
-    express.static(path.join(PUBLIC_DIR, 'img'), { index: false, immutable: true, maxAge: '365d', fallthrough: true }),
+    express.static(path.join(PUBLIC_DIR, 'img'), { index: false, immutable: true, maxAge: '365d' }),
   );
   // site.css/js are linked as ?v=<content hash>, so a request carrying the
   // current hash can be cached for a year: the next deploy that changes the

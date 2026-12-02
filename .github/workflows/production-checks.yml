@@ -77,7 +77,7 @@ jobs:
           SMOKE_AT: 2099-01-01T00:00:00Z
         run: |
           set -euo pipefail
-          git fetch --quiet --tags --unshallow origin 2>/dev/null || git fetch --quiet --tags origin
+          git fetch --quiet --filter=blob:none --tags --unshallow origin 2>/dev/null || git fetch --quiet --tags origin
           scripts/release-notes.sh | tee /tmp/notes.md
           grep -q '### Verified at release' /tmp/notes.md
 
@@ -117,11 +117,20 @@ jobs:
           docker run -d --name site -p 8080:8080 christina-art:e2e
           for _ in $(seq 1 30); do curl -fs http://localhost:8080/health && break; sleep 1; done
           echo
+          curl -fs http://localhost:8080/health >/dev/null \
+            || { echo "::error::the image never became healthy"; docker logs site; exit 1; }
 
       # `--with-deps` runs `apt-get update`, which also reads the Google
       # Chrome source the runner image ships. One bad index there fails the
       # whole job (it did, 2026-09-09, in art), so drop the source we don't
       # use. The Chrome binary itself stays; Lighthouse uses it below.
+      # The browsers for this Playwright version, kept between runs (~400 MB).
+      # install still runs: it adds the system packages, which are not cached.
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install the browsers
         run: |
           sudo rm -f /etc/apt/sources.list.d/google-chrome.list \
@@ -182,7 +191,7 @@ jobs:
             total=$((total + count))
             jq -r '.runs[] as $run | $run.results[]
               | . as $r
-              | ($run.tool.driver.rules[$r.rule.index // 0].id // $r.ruleId) as $rule
+              | ($r.ruleId // $run.tool.driver.rules[$r.rule.index].id // "unknown rule") as $rule
               | ($r.locations[0].physicalLocation) as $loc
               | "\($loc.artifactLocation.uri):\($loc.region.startLine // 0)  [\($rule)]  \($r.message.text)"' "$f" || true
           done

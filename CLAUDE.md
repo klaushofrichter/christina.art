@@ -94,7 +94,7 @@ Settings → Pages → Source: GitHub Actions.
    file, then writes **derivatives** to `public/img`: AVIF, WebP and JPEG at
    several widths, named `<slug>-<width>.<hash>.<ext>`. It also writes
    `content/images.json` (sizes, widths, hash, a muted loading colour) and
-   the favicon set from `public/favicon.svg`.
+   the favicon set, cut from work 003 (`FAVICON_CROP` in the script).
 3. Add the work to `content/works.json` (its `image` is the file's slug).
 4. Commit `originals/`, `public/img`, `content/`.
 

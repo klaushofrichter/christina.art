@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
-import { jsonToTables, parseCsv, tablesToJson, toCsv, Tables } from '../scripts/sheet-format';
+import { jsonToTables, mapTabs, parseCsv, tablesToJson, toCsv, Tables } from '../scripts/sheet-format';
 
 const CONTENT = path.join(__dirname, '..', 'content');
 const files = {
@@ -12,12 +12,7 @@ const files = {
 
 /** Through CSV text, as the sheet would hand it back. */
 function viaCsv(t: Tables): Tables {
-  return {
-    meta: parseCsv(toCsv(t.meta)),
-    bio: parseCsv(toCsv(t.bio)),
-    works: parseCsv(toCsv(t.works)),
-    exhibitions: parseCsv(toCsv(t.exhibitions)),
-  };
+  return mapTabs((tab) => parseCsv(toCsv(t[tab])));
 }
 
 describe('sheet <-> content files', () => {
@@ -54,6 +49,13 @@ describe('sheet <-> content files', () => {
     t = jsonToTables(files);
     t.works[1][1] = ' ';
     expect(() => tablesToJson(t)).toThrow(/title is empty/);
+  });
+
+  it('names the sheet row of a bad entry, counting the blank rows above it', () => {
+    const t = jsonToTables(files);
+    t.works.splice(2, 0, ['', '', '', '', '']);
+    t.works[4][2] = '20255';
+    expect(() => tablesToJson(t)).toThrow(/works row 5:/);
   });
 
   it('turns the demo off when the meta tab says FALSE, and drops it when blank', () => {

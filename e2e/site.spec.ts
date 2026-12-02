@@ -87,7 +87,8 @@ test('@live every link on the page goes somewhere that works', async ({ page, re
     const url = new URL(href, origin);
     if (url.origin !== origin) continue; // none today; external links are not ours to test
     if (url.pathname.startsWith('/img/')) {
-      const res = await request.get(url.href);
+      // HEAD: each work links to its largest JPEG, megabytes apiece.
+      const res = await request.head(url.href);
       expect(res.status(), url.pathname).toBe(200);
       expect(res.headers()['content-type'], url.pathname).toMatch(/^image\//);
       continue;
@@ -202,6 +203,35 @@ test('@live the phone Back button closes the enlarged view, not the site', async
   await expect(page.locator('dialog.lightbox')).toBeHidden();
   expect(new URL(page.url()).pathname).toBe('/');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+});
+
+test('a reload while the enlarged view is open leaves no stray history behind', async ({ page, isMobile }) => {
+  await page.goto('/');
+  await press(page, isMobile, page.locator('figure.work .frame').first());
+  await expect(page).toHaveURL(/#view-1$/);
+  await page.reload();
+  await expect(page).not.toHaveURL(/#view-/);
+  const box = page.locator('dialog.lightbox');
+  await press(page, isMobile, page.locator('figure.work .frame').nth(1));
+  await expect(box).toBeVisible();
+  await press(page, isMobile, box.locator('.lb-close'));
+  await expect(box).toBeHidden();
+  await expect(page).not.toHaveURL(/#view-/);
+});
+
+test('closing and at once opening another work keeps the new one open', async ({ page, isMobile }) => {
+  await page.goto('/');
+  const box = page.locator('dialog.lightbox');
+  await press(page, isMobile, page.locator('figure.work .frame').first());
+  await expect(box).toBeVisible();
+  // Both in one task, before the history.back() of the close can land.
+  await page.evaluate(() => {
+    (document.querySelector('dialog.lightbox .lb-close') as HTMLElement).click();
+    (document.querySelectorAll('figure.work .frame')[1] as HTMLElement).click();
+  });
+  await page.waitForTimeout(500);
+  await expect(box).toBeVisible();
+  await expect(box.locator('.count')).toHaveText(/^2 \//);
 });
 
 test('@live an unknown page is a 404 with a way home', async ({ page, isMobile }) => {
