@@ -198,8 +198,9 @@ dated `TZ=America/Chicago`. `package.json` carries no version. The value
 reaches the image as `ARG APP_VERSION` and `/health` reports it; the smoke
 test polls until the live `/health` reports the version that run stamped.
 
-Notes: `## [Unreleased]` in `CHANGELOG.md`, then the commits since the last
-release, then "Verified at release" from the smoke test
+Notes: the commits since the last release, each with its subject and message
+(`scripts/commit-notes.sh`, the kube-setup baseline template, requirement 8),
+then `## [Unreleased]` in `CHANGELOG.md`, then "Verified at release" from the smoke test
 (`scripts/release-notes.sh`, renderable locally with stub values; see its
 header). After the release the deploy takes the notes it published out of
 `[Unreleased]` on `main` (`scripts/clear-unreleased.sh`, copied from art; a
