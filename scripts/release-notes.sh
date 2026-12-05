@@ -22,22 +22,24 @@ BASE="${BASE:-https://christinaschwarz.art}"
 WWW="${WWW:-https://www.christinaschwarz.art}"
 IMAGE="${IMAGE:-ghcr.io/klaushofrichter/christina.art}"
 
-# Whatever was curated under [Unreleased], then the commits since the
-# previous release, less the deploy's own "Clear the changelog" commits.
-changes() { git log --no-merges --invert-grep --grep='^Clear the changelog after v' --pretty='- %s' "$@"; }
-curated=$(scripts/unreleased-notes.sh)
-if [ -n "$curated" ]; then
-  printf '%s\n\n' "$curated"
-fi
-
+# Baseline requirement 8 (kube-setup docs/repository-baseline.md): first the
+# commits since the previous release, each with its subject and message
+# (scripts/commit-notes.sh, the generic kube-setup template, which also ends
+# with the compare link), then whatever was curated under [Unreleased]. The
+# deploy's own "Clear the changelog after v... [skip ci]" commits are left out
+# by that script. The previous release is the newest one that exists; with
+# none (or a tag this checkout lacks) every commit is listed.
 PREV=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 \
          --json tagName -q '.[0].tagName' 2>/dev/null || true)
-printf '### Changes\n\n'
-if [ -n "$PREV" ] && git rev-parse "$PREV" >/dev/null 2>&1; then
-  changes "${PREV}..HEAD"
-  printf '\n**Full diff**: %s/compare/%s...%s\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$PREV" "$TAG"
-else
-  changes -20
+if [ -n "$PREV" ] && ! git rev-parse -q --verify "refs/tags/$PREV" >/dev/null; then
+  echo "warning: previous release $PREV is not a tag in this checkout; listing all commits" >&2
+  PREV=""
+fi
+bash scripts/commit-notes.sh "$PREV" "$TAG"
+
+curated=$(scripts/unreleased-notes.sh)
+if [ -n "$curated" ]; then
+  printf '\n## Notes\n\n%s\n' "$curated"
 fi
 printf '\nImage: `%s:%s`\n' "$IMAGE" "$TAG"
 
