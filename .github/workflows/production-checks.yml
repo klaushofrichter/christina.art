@@ -126,7 +126,7 @@ jobs:
       # use. The Chrome binary itself stays; Lighthouse uses it below.
       # The browsers for this Playwright version, kept between runs (~400 MB).
       # install still runs: it adds the system packages, which are not cached.
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
