@@ -40,8 +40,7 @@ Public, no login, no secrets; the only configuration it reads is `PORT`.
 - `christinaschwarz.art` is the one canonical name.
 - `www.christinaschwarz.art` redirects to it permanently (301), keeping path
   and query. The app does this itself for any request whose host starts with
-  `www.` (`src/canonical.ts`); the cluster may also do it in front of Knative,
-  see `CLAUDE.md`.
+  `www.` (`src/canonical.ts`).
 
 ## Running it
 

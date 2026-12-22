@@ -72,10 +72,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const dialog = document.querySelector('.lightbox');
   if (!dialog || typeof dialog.showModal !== 'function') return;
 
-  // The enlarged view reuses each work's own <picture>: cloned, then told it
-  // will be drawn full-width, so the browser picks a larger file from the same
-  // srcset. Nothing read from the page is ever turned into markup or a URL
-  // string here, which is what keeps this free of DOM-based injection.
+  // The enlarged view reuses each work's own <picture>: cloned, then told how
+  // wide it will be drawn there (`.stage img` in site.css: the screen's width
+  // less 24px, but no taller than its height less 190px), so the browser picks
+  // the file that fits from the same srcset. Nothing read from the page is ever
+  // turned into markup or a URL string here, which is what keeps this free of
+  // DOM-based injection.
   const works = Array.from(document.querySelectorAll('figure.work'));
   const stage = dialog.querySelector('.stage');
   const title = dialog.querySelector('.title');
@@ -91,8 +93,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function enlarged(figure) {
     const pic = figure.querySelector('picture').cloneNode(true);
-    for (const el of pic.querySelectorAll('source, img')) el.sizes = '100vw';
     const img = pic.querySelector('img');
+    const aspect = Number(img.getAttribute('width')) / Number(img.getAttribute('height'));
+    const sizes = `min(calc(100vw - 24px), calc((100vh - 190px) * ${aspect}))`;
+    for (const el of pic.querySelectorAll('source, img')) el.sizes = sizes;
     img.loading = 'eager'; // the colour behind it came with the clone
     return pic;
   }
@@ -133,11 +137,12 @@ document.addEventListener('DOMContentLoaded', () => {
     history.replaceState({ lightbox: true }, '', `#view-${index + 1}`);
   }
 
-  document.querySelectorAll('.frame[data-index]').forEach((a) => {
+  works.forEach((figure, i) => {
+    const a = figure.querySelector('.frame');
     a.addEventListener('click', (ev) => {
       if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; // let new-tab clicks through
       ev.preventDefault();
-      open(Number(a.dataset.index), a);
+      open(i, a);
     });
   });
 

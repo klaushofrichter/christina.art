@@ -1,4 +1,4 @@
-import { Page, expect } from '@playwright/test';
+import { Locator, Page, expect } from '@playwright/test';
 
 /** Console errors, uncaught exceptions and CSP violations seen while a test
  *  runs. Every walkthrough ends by asserting this is empty: a page that
@@ -61,7 +61,29 @@ export async function expectAllPicturesLoaded(page: Page): Promise<void> {
 }
 
 /** Tap on a phone, click on a desktop: what a visitor there would do. */
-export async function press(page: Page, isMobile: boolean, locator: ReturnType<Page['locator']>): Promise<void> {
+export async function press(page: Page, isMobile: boolean, locator: Locator): Promise<void> {
   if (isMobile) await locator.tap();
   else await locator.click();
+}
+
+/** Open the nth work in the enlarged view, as a visitor would, and return the
+ *  dialog once it shows. */
+export async function openWork(page: Page, isMobile: boolean, n = 0): Promise<Locator> {
+  await press(page, isMobile, page.locator('figure.work .frame').nth(n));
+  const box = page.locator('dialog.lightbox');
+  await expect(box).toBeVisible();
+  return box;
+}
+
+/** How wide each picture is drawn, beside how wide its `sizes` said it would
+ *  be: with a srcset in widths, a picture's naturalWidth is that promise. When
+ *  the two agree, the browser fetched the file that fits. */
+export async function drawnAndPromised(pictures: Locator): Promise<{ src: string; drawn: number; promised: number }[]> {
+  return pictures.evaluateAll((imgs) =>
+    (imgs as HTMLImageElement[]).map((img) => ({
+      src: new URL(img.currentSrc).pathname,
+      drawn: img.getBoundingClientRect().width,
+      promised: img.naturalWidth,
+    })),
+  );
 }

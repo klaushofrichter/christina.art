@@ -8,14 +8,12 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { TABS, jsonToTables, toCsv } from './sheet-format';
+import { TABS, jsonToTables, readContentFiles, toCsv } from './sheet-format';
 
-const ROOT = path.join(__dirname, '..');
 const i = process.argv.indexOf('--out');
 const out = path.resolve(i > 0 ? process.argv[i + 1] : 'sheet-csv');
 
-const read = (name: string) => fs.readFileSync(path.join(ROOT, 'content', name), 'utf8');
-const tables = jsonToTables({ 'bio.json': read('bio.json'), 'works.json': read('works.json'), 'exhibitions.json': read('exhibitions.json') });
+const tables = jsonToTables(readContentFiles());
 
 fs.mkdirSync(out, { recursive: true });
 for (const tab of TABS) {

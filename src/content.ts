@@ -101,9 +101,12 @@ function entries(file: string, list: unknown[]): Record<string, unknown>[] {
   });
 }
 
-/** Reads the three content files plus the generated image manifest, and
- *  checks them. Throws on anything inconsistent, so bad data fails the build
- *  (and with it the deploy) rather than going live as a half-rendered page.
+/** The four content files, parsed: the three edited ones and the image manifest. */
+export type ContentData = Record<'bio' | 'works' | 'exhibitions' | 'images', Record<string, unknown>>;
+
+/** Checks the content and merges it into what the page shows. Throws on
+ *  anything inconsistent, so bad data fails the build (and with it the
+ *  deploy) rather than going live as a half-rendered page.
  *
  *    content/bio.json          artist, tagline, description, email, bio[]
  *    content/works.json        works[]: image (slug), title, year, medium, size?
@@ -112,14 +115,9 @@ function entries(file: string, list: unknown[]): Record<string, unknown>[] {
  *
  *  Each of the three may carry "placeholder": true; any one of them does, the
  *  site shows the DEMO sash. */
-export function loadSite(dir: string = CONTENT_DIR): Site {
-  const bio = readJson(dir, 'bio.json');
-  const worksFile = readJson(dir, 'works.json');
-  const exFile = readJson(dir, 'exhibitions.json');
-  const images = readJson(dir, 'images.json') as {
-    works?: Record<string, ImageEntry>;
-    artist?: ImageEntry;
-  };
+export function parseSite(data: ContentData): Site {
+  const { bio, works: worksFile, exhibitions: exFile } = data;
+  const images = data.images as { works?: Record<string, ImageEntry>; artist?: ImageEntry };
 
   for (const key of ['artist', 'tagline', 'description', 'email']) {
     if (typeof bio[key] !== 'string' || !bio[key]) throw new Error(`content/bio.json: "${key}" is missing`);
@@ -177,10 +175,20 @@ export function loadSite(dir: string = CONTENT_DIR): Site {
   };
 }
 
+/** The content sources, read and checked (parseSite). */
+export function loadSite(dir: string = CONTENT_DIR): Site {
+  return parseSite({
+    bio: readJson(dir, 'bio.json'),
+    works: readJson(dir, 'works.json'),
+    exhibitions: readJson(dir, 'exhibitions.json'),
+    images: readJson(dir, 'images.json'),
+  });
+}
+
 /** What the server reads at startup: the content compiled at build time.
  *  Falls back to the sources, so tests and `npm run dev` need no build. */
-export function loadCompiled(file: string = COMPILED): Site {
-  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8')) as Site;
+export function loadCompiled(): Site {
+  if (fs.existsSync(COMPILED)) return JSON.parse(fs.readFileSync(COMPILED, 'utf8')) as Site;
   return loadSite();
 }
 
@@ -188,7 +196,7 @@ export function loadCompiled(file: string = COMPILED): Site {
  *  UTC date would close a show at 6 or 7 in the evening of its last day. */
 const SITE_TIMEZONE = 'America/Chicago';
 
-export function siteDate(at: Date = new Date()): string {
+export function siteDate(at: Date): string {
   // en-CA formats as YYYY-MM-DD.
   return new Intl.DateTimeFormat('en-CA', { timeZone: SITE_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
 }
@@ -196,7 +204,7 @@ export function siteDate(at: Date = new Date()): string {
 /** Upcoming (soonest first) and past (latest first), relative to `today` in
  *  the site's time zone. An exhibition that is on now, its last day included,
  *  counts as upcoming: it is still worth going. */
-export function splitExhibitions(list: Exhibition[], today: Date = new Date()) {
+export function splitExhibitions(list: Exhibition[], today: Date) {
   const iso = siteDate(today);
   const upcoming = list.filter((e) => e.to >= iso).sort((a, b) => a.from.localeCompare(b.from));
   const past = list.filter((e) => e.to < iso).sort((a, b) => b.from.localeCompare(a.from));

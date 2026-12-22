@@ -1,14 +1,7 @@
-import fs from 'fs';
-import path from 'path';
 import { describe, expect, it } from 'vitest';
-import { jsonToTables, mapTabs, parseCsv, tablesToJson, toCsv, Tables } from '../scripts/sheet-format';
+import { jsonToTables, mapTabs, parseCsv, readContentFiles, tablesToJson, toCsv, Tables } from '../scripts/sheet-format';
 
-const CONTENT = path.join(__dirname, '..', 'content');
-const files = {
-  'bio.json': fs.readFileSync(path.join(CONTENT, 'bio.json'), 'utf8'),
-  'works.json': fs.readFileSync(path.join(CONTENT, 'works.json'), 'utf8'),
-  'exhibitions.json': fs.readFileSync(path.join(CONTENT, 'exhibitions.json'), 'utf8'),
-};
+const files = readContentFiles();
 
 /** Through CSV text, as the sheet would hand it back. */
 function viaCsv(t: Tables): Tables {

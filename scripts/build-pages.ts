@@ -53,7 +53,7 @@ export function buildPages(outDir: string, base: string, today: Date = new Date(
   }
   // From the content sources, checked as the build checks them (no build needed).
   const site = loadSite();
-  const assets = assetVersions(PUBLIC_DIR);
+  const assets = assetVersions();
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.cpSync(PUBLIC_DIR, outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, 'index.html'), forPages(renderHome(site, assets, today), base));
