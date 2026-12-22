@@ -57,16 +57,17 @@ jobs:
         run: |
           set -euo pipefail
           # Calendar versioning, YYYY.MM.DD.N, dated in Central time so an
-          # evening deploy is not filed under tomorrow. N counts the releases
-          # that already exist for the day: the tags are the state.
+          # evening deploy is not filed under tomorrow. N is one above the
+          # highest already taken that day (scripts/next-version.sh).
           DATE=$(TZ=America/Chicago date +%Y.%m.%d)
-          # Not under `|| true` as a whole: if the lookup fails, a counter
-          # silently reset to .1 would overwrite a published image tag. Only
-          # the grep may "fail", where no match is a legitimate zero.
+          # Without `|| true`: if the lookup fails, a counter silently reset to
+          # .1 would overwrite a published image tag.
           RELEASES=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 200 \
                        --json tagName -q '.[].tagName')
-          TODAY=$(printf '%s\n' "$RELEASES" | grep -c "^v${DATE}\." || true)
-          VERSION="${DATE}.$((TODAY + 1))"
+          # What is live may be a build whose deploy failed after the rollout,
+          # so no release names it. An unreachable site has no say.
+          LIVE=$(curl -s --max-time 10 "$BASE/health" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p' || true)
+          VERSION=$(printf '%s\n' "$RELEASES" "$LIVE" | scripts/next-version.sh "$DATE")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Releasing v$VERSION"
 

@@ -42,7 +42,8 @@ const QUALITY = { avif: 52, webp: 78, jpeg: 80 };
 /** Bump to regenerate every derivative after changing the settings above. */
 const SETTINGS_VERSION = 1;
 
-const IMAGE_EXT = /\.(jpe?g|png|webp|tiff?|heic|avif)$/i;
+/** What the pipeline imports, and what the no-metadata test looks at. */
+export const IMAGE_EXT = /\.(jpe?g|png|webp|tiff?|heic|avif)$/i;
 
 type ImageManifest = { works: Record<string, ImageEntry>; artist: ImageEntry | null };
 
@@ -219,7 +220,6 @@ async function favicons(): Promise<void> {
   fs.writeFileSync(path.join(PUBLIC, 'favicon-32.png'), small.find((s) => s.size === 32)!.data);
   fs.writeFileSync(path.join(PUBLIC, 'apple-touch-icon.png'), await png(180));
   fs.writeFileSync(path.join(PUBLIC, 'icon-192.png'), await png(192));
-  fs.writeFileSync(path.join(PUBLIC, 'icon-512.png'), await png(512));
 }
 
 async function main(): Promise<void> {

@@ -21,11 +21,19 @@
  * JSON.stringify(value, null, 2) plus a final newline, keys in a fixed order.
  */
 
-import { isCalendarDate, isYear } from '../src/content';
+import fs from 'fs';
+import path from 'path';
+import { CONTENT_DIR, isCalendarDate, isYear } from '../src/content';
 
 export type Table = string[][];
 export type Tables = { meta: Table; bio: Table; works: Table; exhibitions: Table };
 export type ContentFiles = { 'bio.json': string; 'works.json': string; 'exhibitions.json': string };
+
+/** The repository's three content files as they stand. */
+export function readContentFiles(): ContentFiles {
+  const read = (name: string) => fs.readFileSync(path.join(CONTENT_DIR, name), 'utf8');
+  return { 'bio.json': read('bio.json'), 'works.json': read('works.json'), 'exhibitions.json': read('exhibitions.json') };
+}
 
 export const TABS = ['meta', 'bio', 'works', 'exhibitions'] as const;
 
@@ -100,11 +108,10 @@ function body(name: keyof Tables, table: Table): (string[] & { row: number })[] 
     .filter((r) => r.some((v) => v.trim() !== ''));
 }
 
-
 function bool(v: string, where: string): boolean {
   const t = v.trim().toUpperCase();
   if (t === 'TRUE') return true;
-  if (t === 'FALSE' || t === '') return false;
+  if (t === 'FALSE') return false;
   throw new Error(`${where}: placeholder must be TRUE or FALSE, found "${v}"`);
 }
 

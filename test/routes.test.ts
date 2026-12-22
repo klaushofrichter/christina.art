@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { derivativeName, loadSite } from '../src/content';
+import { esc } from '../src/views/page';
 
 const site = loadSite();
 const app = () => createApp(site);
@@ -47,7 +48,7 @@ describe('GET /', () => {
     const res = await request(app()).get('/');
     for (const w of site.works) {
       expect(res.text).toContain(`id="work-${w.slug}"`);
-      expect(res.text).toContain(`<span class="title">${w.title}</span>`);
+      expect(res.text).toContain(`<span class="title">${esc(w.title)}</span>`);
       for (const ext of ['avif', 'webp', 'jpg']) {
         expect(res.text).toContain(`/img/${derivativeName(w.slug, w.image.widths[0], w.image.hash, ext)}`);
       }
@@ -64,8 +65,8 @@ describe('GET /', () => {
     const res = await request(app()).get('/');
     expect(res.text).toContain('id="exhibitions"');
     expect(res.text).toContain('id="about"');
-    expect(res.text).toContain(`href="mailto:${site.email}"`);
-    for (const e of site.exhibitions) expect(res.text).toContain(e.title);
+    expect(res.text).toContain(`href="mailto:${esc(site.email)}"`);
+    for (const e of site.exhibitions) expect(res.text).toContain(esc(e.title));
   });
 
   it('links stylesheet and script with a content version', async () => {
@@ -103,7 +104,7 @@ describe('demo sash and version', () => {
   });
 
   it('wears the DEMO sash while the content is placeholder data', async () => {
-    const res = await request(app()).get('/');
+    const res = await request(createApp({ ...site, demo: true })).get('/');
     expect(res.text).toContain('class="sash"');
     expect(res.text).toContain('<body class="has-sash">');
     // Once on the page, once in the enlarged view (a modal dialog covers the page's).
@@ -146,7 +147,7 @@ describe('static files', () => {
   });
 
   it('serves the favicon set', async () => {
-    for (const p of ['/favicon.ico', '/favicon-32.png', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']) {
+    for (const p of ['/favicon.ico', '/favicon-32.png', '/icon-192.png', '/apple-touch-icon.png']) {
       expect((await request(app()).get(p)).status, p).toBe(200);
     }
   });

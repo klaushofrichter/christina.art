@@ -4,7 +4,7 @@
  * light on a phone, and the demo sash never gets in the way.
  */
 import { test, expect } from '@playwright/test';
-import { watchProblems, scrollThrough, expectAllPicturesLoaded, press } from './helpers';
+import { watchProblems, scrollThrough, expectAllPicturesLoaded, openWork, drawnAndPromised } from './helpers';
 
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
@@ -84,7 +84,7 @@ test('every work holds its place before its picture arrives', async ({ page }) =
   }
 });
 
-test('a phone fetches small text and pictures sized for its screen', async ({ page, isMobile }) => {
+test('a phone fetches little, text and pictures together', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone projects only');
   await page.goto('/', { waitUntil: 'load' });
   await scrollThrough(page);
@@ -99,21 +99,48 @@ test('a phone fetches small text and pictures sized for its screen', async ({ pa
   const text = entries.filter((e) => !e.url.startsWith('/img/') && !/\.(svg|ico|png)$/.test(e.url));
   expect(text.reduce((n, e) => n + e.bytes, 0)).toBeLessThan(40_000);
 
-  // Each picture at the width the screen needs, never larger: drawn width
-  // times the pixel ratio, rounded up to the next file the pipeline made.
-  const drawn = await page.evaluate(() =>
-    Array.from(document.querySelectorAll('figure.work img, .portrait img')).map((img) => ({
-      url: (img as HTMLImageElement).currentSrc.replace(location.origin, ''),
-      need: (img as HTMLImageElement).getBoundingClientRect().width * devicePixelRatio,
-    })),
-  );
-  for (const d of drawn) {
-    const w = Number(d.url.match(/-(\d+)\.[0-9a-f]{10}\./)![1]);
-    expect(w, `${d.url} for ${Math.round(d.need)}px`).toBeLessThanOrEqual(Math.max(d.need * 1.6, 480));
-  }
-  // All of it together: about 750 KB today, for six works and a portrait.
+  // On average per picture, so adding works does not use the budget up: about
+  // 110 KB today.
   const pictures = entries.filter((e) => e.url.startsWith('/img/'));
-  expect(pictures.reduce((n, e) => n + e.bytes, 0)).toBeLessThan(1_500_000);
+  expect(pictures.reduce((n, e) => n + e.bytes, 0) / pictures.length).toBeLessThan(150_000);
+});
+
+test('every picture is drawn as wide as its `sizes` says, so the file that fits is fetched', async ({ page, isMobile }) => {
+  // The page's `sizes` (src/views/page.ts) and the enlarged view's (site.js)
+  // repeat the layout in site.css; nothing else notices when they drift apart.
+  const screens = isMobile ? [page.viewportSize()!, { width: 750, height: 342 }] : [500, 650, 740, 1000, 1280, 1920].map((width) => ({ width, height: 900 }));
+  for (const screen of screens) {
+    await page.setViewportSize(screen);
+    await page.goto('/');
+    await scrollThrough(page);
+    await expectAllPicturesLoaded(page);
+    const seen = await drawnAndPromised(page.locator('figure.work img, .portrait img'));
+    const box = await openWork(page, isMobile);
+    await expect(box.locator('.stage img')).not.toHaveClass(/pending/);
+    seen.push(...(await drawnAndPromised(box.locator('.stage img'))));
+    expect(seen.length).toBeGreaterThan(2);
+    for (const { src, drawn, promised } of seen) {
+      expect(Math.abs(drawn - promised), `${src} at ${screen.width}px: drawn ${drawn}, sizes ${promised}`).toBeLessThanOrEqual(3);
+    }
+  }
+});
+
+test('on paper everything shows, dark on white, without the bar', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  await expect(page.locator('.works')).toBeVisible();
+  // As someone who prints right after opening the page, nothing scrolled yet.
+  await page.emulateMedia({ media: 'print', colorScheme: 'dark' });
+  const faded = () =>
+    page
+      .locator('.reveal, .intro h1, .intro .tagline')
+      .evaluateAll((els) => els.filter((e) => getComputedStyle(e).opacity !== '1').map((e) => e.className || e.tagName));
+  await expect.poll(faded).toEqual([]);
+  for (const screenOnly of ['.bar', 'dialog.lightbox']) await expect(page.locator(screenOnly)).toBeHidden();
+  expect(await page.locator('body').evaluate((b) => [getComputedStyle(b).backgroundColor, getComputedStyle(b).color])).toEqual([
+    'rgb(255, 255, 255)',
+    'rgb(43, 40, 37)',
+  ]);
 });
 
 test('no console errors or CSP violations through a full visit', async ({ page, isMobile }) => {
@@ -123,8 +150,8 @@ test('no console errors or CSP violations through a full visit', async ({ page, 
   });
   await page.goto('/');
   await scrollThrough(page);
-  await press(page, isMobile, page.locator('figure.work .frame').first());
-  await page.locator('dialog.lightbox .lb-next').click();
+  const box = await openWork(page, isMobile);
+  await box.locator('.lb-next').click();
   await page.keyboard.press('Escape');
   expect(problems).toEqual([]);
 });
@@ -136,11 +163,10 @@ test.describe('the demo sash', () => {
     test.skip((await sash.count()) === 0, 'content is not placeholder data: no sash');
     await expect(sash).toBeVisible();
     // The links stay tappable: the element at each link's centre is the link.
-    for (const name of ['Works', 'Exhibitions', 'About']) {
-      const link = page.locator('.bar nav').getByRole('link', { name });
+    for (const link of await page.locator('.bar nav a').all()) {
       const b = (await link.boundingBox())!;
       const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.textContent, [b.x + b.width / 2, b.y + b.height / 2]);
-      expect(hit).toBe(name);
+      expect(hit).toBe(await link.textContent());
     }
     // And the rotated band starts clear of the last link.
     const about = (await page.locator('.bar nav a').last().boundingBox())!;
@@ -151,9 +177,7 @@ test.describe('the demo sash', () => {
   test('shows in the enlarged view too, clear of Close', async ({ page, isMobile }) => {
     await page.goto('/');
     test.skip((await page.locator('.sash').count()) === 0, 'content is not placeholder data: no sash');
-    await press(page, isMobile, page.locator('figure.work .frame').first());
-    const dialog = page.locator('dialog.lightbox');
-    await expect(dialog).toBeVisible();
+    const dialog = await openWork(page, isMobile);
     await expect(dialog.locator('.sash span')).toBeVisible();
     // Close and the sash's corner do not overlap.
     const close = (await dialog.locator('.lb-close').boundingBox())!;

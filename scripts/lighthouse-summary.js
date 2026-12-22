@@ -6,21 +6,23 @@
 // Performance is judged on the median run (Lighthouse's own advice for its
 // run-to-run variance); accessibility, best practices and SEO must hold in
 // every run, since a drop there is a real defect, never noise. The median
-// run's number is printed first, as "median=N", for the caller to keep.
+// run's report becomes <prefix>.report.{json,html} and the per-run files go;
+// if anything here throws first, they are all still there to look at.
 'use strict';
+const fs = require('fs');
+const path = require('path');
 
 const FLOORS = { performance: 90, accessibility: 100, 'best-practices': 100, seo: 100 };
 const [prefix, runsArg] = process.argv.slice(2);
 const runs = Array.from({ length: Number(runsArg) }, (_, i) => {
   const n = i + 1;
-  return { n, report: require(require('path').resolve(`${prefix}-run${n}.report.json`)) };
+  return { n, report: JSON.parse(fs.readFileSync(path.resolve(`${prefix}-run${n}.report.json`), 'utf8')) };
 });
 // A category a run could not score counts as 0, so it fails rather than throws.
 const score = (r, cat) => Math.round((r.report.categories[cat]?.score ?? 0) * 100);
 
 const byPerf = [...runs].sort((a, b) => score(a, 'performance') - score(b, 'performance'));
 const median = byPerf[Math.floor(byPerf.length / 2)];
-console.log(`median=${median.n}`);
 console.log(`Lighthouse performance per run: ${runs.map((r) => score(r, 'performance')).join(' ')} (median: run ${median.n})`);
 
 let failed = false;
@@ -43,5 +45,10 @@ for (const [id, a] of Object.entries(audits)) {
 }
 for (const k of ['first-contentful-paint', 'largest-contentful-paint', 'cumulative-layout-shift', 'total-blocking-time', 'total-byte-weight']) {
   console.log(`  ${k}: ${audits[k]?.displayValue ?? 'not measured'}`);
+}
+
+for (const ext of ['json', 'html']) {
+  fs.copyFileSync(`${prefix}-run${median.n}.report.${ext}`, `${prefix}.report.${ext}`);
+  for (const { n } of runs) fs.rmSync(`${prefix}-run${n}.report.${ext}`);
 }
 process.exitCode = failed ? 1 : 0;

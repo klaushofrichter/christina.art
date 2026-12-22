@@ -76,7 +76,7 @@ configuration it reads is `PORT` (and `APP_VERSION`, stamped by the deploy).
 
 https://klaushofrichter.github.io/christina.art/ is a static copy of the
 released site (Klaus, 2026-11-08: "a backup location").
-`.github/workflows/pages.yml` builds it from `production` after every
+`.github/workflows/pages.yml` builds it from the latest release's tag after every
 successful deploy and daily (exhibitions change sides by date), with
 `scripts/build-pages.ts`: the server's own renderer, every site URL prefixed
 with `/christina.art`, the CSP as a `<meta>` (Pages sends no headers, so no
@@ -134,17 +134,11 @@ heading exactly.
 
 ## The www redirect
 
-A Knative `DomainMapping` can rewrite the Host header to the ksvc's internal
-name before the request reaches the pod, so an in-app redirect keyed on the
-host may never see `www.`. kube-setup already has a proven cluster-side
-pattern for exactly this (`manifests/insta/insta-legacy-redirect.yaml`: a
-Traefik `redirectRegex` IngressRoute in `kourier-system`, priority 1000, ACME
-path exempted, with the www certificate kept on the knative-gateway Ingress).
-That is the recommended primary. `src/canonical.ts` redirects too, reading
-`req.hostname` (Host, or X-Forwarded-Host through `trust proxy`), and is the
-fallback if the original host does reach the app. The deploy's smoke test
-checks the behaviour from outside either way, accepting 301 or 308 (Traefik
-answers HEAD/POST with 308).
+The app does it itself (`src/canonical.ts`): 301 for any host starting with
+`www.`. It is the only redirect there is; nothing in the cluster backs it up.
+The visitor's hostname arrives intact through the `DomainMapping`, as Host and
+as X-Forwarded-Host (measured 2026-11-08; `req.hostname` reads either). The
+deploy's smoke test checks it from outside, accepting 301 or 308.
 
 ## Branches
 
@@ -183,7 +177,8 @@ After a release, `live-check.yml` runs the `@live` (read-only) part of the
 same suite against https://christinaschwarz.art in Chrome, Android and iPhone,
 including the www and http redirects and the security and cache headers,
 plus Lighthouse, and checks that `/health` and the footer show the release
-just cut. It runs after every successful deploy and daily. The deploy's own
+just cut. It checks out that release's tag, so tests for work not yet released
+never judge the live site. It runs after every successful deploy and daily. The deploy's own
 `curl` smoke test (the documented procedure: version, page, www, quoted in
 the release notes) still runs first; this adds what only a browser sees.
 
@@ -193,7 +188,8 @@ Lighthouse: `scripts/lighthouse-gate.sh <url>`.
 
 ## Versioning and releases
 
-`vYYYY.MM.DD.N`, generated in the deploy from the existing release tags,
+`vYYYY.MM.DD.N`, generated in the deploy (`scripts/next-version.sh`) as one
+above the highest release of the day and the version live on `/health`,
 dated `TZ=America/Chicago`. `package.json` carries no version. The value
 reaches the image as `ARG APP_VERSION` and `/health` reports it; the smoke
 test polls until the live `/health` reports the version that run stamped.

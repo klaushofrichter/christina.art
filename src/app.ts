@@ -43,14 +43,14 @@ function securityHeaders(_req: Request, res: Response, next: NextFunction): void
 
 /** A short content hash for each client file, carried as ?v= so a deploy
  *  reaches returning visitors at once even though the files are cached. */
-export function assetVersions(dir: string): Assets {
+export function assetVersions(): Assets {
   const v = (name: string) =>
-    crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, name))).digest('hex').slice(0, 10);
+    crypto.createHash('sha256').update(fs.readFileSync(path.join(PUBLIC_DIR, name))).digest('hex').slice(0, 10);
   return { css: v('site.css'), js: v('site.js') };
 }
 
 export function createApp(site: Site = loadCompiled()): Express {
-  const assets = assetVersions(PUBLIC_DIR);
+  const assets = assetVersions();
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', TRUSTED_PROXIES);

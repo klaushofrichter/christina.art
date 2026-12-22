@@ -3,24 +3,21 @@ import os from 'os';
 import path from 'path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import sharp from 'sharp';
-import { CONTENT_DIR, derivativeName, isCalendarDate, loadSite, splitExhibitions } from '../src/content';
+import { CONTENT_DIR, ContentData, derivativeName, isCalendarDate, loadSite, parseSite, splitExhibitions } from '../src/content';
 import { dateRange, renderHome } from '../src/views/page';
-import { checkIncoming } from '../scripts/images';
+import { IMAGE_EXT, checkIncoming } from '../scripts/images';
 
 const ROOT = path.join(__dirname, '..');
 
-/** A copy of content/ with one file edited, for the failure cases. */
-function contentWith(file: string, edit: (data: Record<string, unknown>) => void): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'christina-content-'));
-  onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const name of ['bio.json', 'works.json', 'exhibitions.json', 'images.json']) {
-    fs.copyFileSync(path.join(CONTENT_DIR, name), path.join(dir, name));
-  }
-  const data = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+const read = (name: string) => JSON.parse(fs.readFileSync(path.join(CONTENT_DIR, `${name}.json`), 'utf8'));
+
+/** The repository's content after an edit, checked as the build checks it. */
+function parseWith(edit: (data: ContentData) => void) {
+  const data: ContentData = { bio: read('bio'), works: read('works'), exhibitions: read('exhibitions'), images: read('images') };
   edit(data);
-  fs.writeFileSync(path.join(dir, file), JSON.stringify(data));
-  return dir;
+  return parseSite(data);
 }
+type Entries = Record<string, unknown>[];
 
 describe('content/*.json', () => {
   it('loads, and every work has its pictures on disk', () => {
@@ -39,89 +36,89 @@ describe('content/*.json', () => {
   });
 
   it('refuses a work whose picture does not exist', () => {
-    const dir = contentWith('works.json', (d) => {
-      (d.works as Record<string, unknown>[])[0].image = 'missing';
-    });
-    expect(() => loadSite(dir)).toThrow(/works\.json.*missing/);
+    expect(() => parseWith((d) => ((d.works.works as Entries)[0].image = 'missing'))).toThrow(/works\.json.*missing/);
   });
 
   it('names the file when an entry is not an object', () => {
-    let dir = contentWith('works.json', (d) => {
-      (d.works as unknown[]).push(null);
-    });
-    expect(() => loadSite(dir)).toThrow(/works\.json: entry \d+ is not an object/);
-    dir = contentWith('exhibitions.json', (d) => {
-      (d.exhibitions as unknown[]).push('x');
-    });
-    expect(() => loadSite(dir)).toThrow(/exhibitions\.json: entry \d+ is not an object/);
+    expect(() => parseWith((d) => (d.works.works as unknown[]).push(null))).toThrow(/works\.json: entry \d+ is not an object/);
+    expect(() => parseWith((d) => (d.exhibitions.exhibitions as unknown[]).push('x'))).toThrow(
+      /exhibitions\.json: entry \d+ is not an object/,
+    );
   });
 
   it('refuses an exhibition date that is not YYYY-MM-DD', () => {
-    const dir = contentWith('exhibitions.json', (d) => {
-      (d.exhibitions as Record<string, unknown>[])[0].from = 'March 2027';
-    });
-    expect(() => loadSite(dir)).toThrow(/exhibitions\.json.*YYYY-MM-DD/);
+    expect(() => parseWith((d) => ((d.exhibitions.exhibitions as Entries)[0].from = 'March 2027'))).toThrow(
+      /exhibitions\.json.*YYYY-MM-DD/,
+    );
   });
 
   it('refuses a day that does not exist, and a show that ends before it opens', () => {
     for (const bad of ['2027-13-05', '2027-04-31', '2026-02-29', '2027-00-10']) {
       expect(isCalendarDate(bad), bad).toBe(false);
-      const dir = contentWith('exhibitions.json', (d) => {
-        (d.exhibitions as Record<string, unknown>[])[0].to = bad;
-      });
-      expect(() => loadSite(dir), bad).toThrow(/exhibitions\.json.*real days/);
+      expect(() => parseWith((d) => ((d.exhibitions.exhibitions as Entries)[0].to = bad)), bad).toThrow(
+        /exhibitions\.json.*real days/,
+      );
     }
     expect(isCalendarDate('2028-02-29')).toBe(true);
-    const dir = contentWith('exhibitions.json', (d) => {
-      const e = (d.exhibitions as Record<string, unknown>[])[0];
-      [e.from, e.to] = ['2027-05-01', '2027-04-01'];
-    });
-    expect(() => loadSite(dir)).toThrow(/exhibitions\.json.*ends \(2027-04-01\) before it opens/);
+    expect(() =>
+      parseWith((d) => Object.assign((d.exhibitions.exhibitions as Entries)[0], { from: '2027-05-01', to: '2027-04-01' })),
+    ).toThrow(/exhibitions\.json.*ends \(2027-04-01\) before it opens/);
   });
 
   it('refuses a year that is not a year, and two works with one picture', () => {
     for (const year of ['c. 2025', '', 25, 2026.5]) {
-      const dir = contentWith('works.json', (d) => {
-        (d.works as Record<string, unknown>[])[0].year = year;
-      });
-      expect(() => loadSite(dir), String(year)).toThrow(/works\.json.*not a year/);
+      expect(() => parseWith((d) => ((d.works.works as Entries)[0].year = year)), String(year)).toThrow(/works\.json.*not a year/);
     }
-    const dir = contentWith('works.json', (d) => {
-      const w = d.works as Record<string, unknown>[];
-      w[1].image = w[0].image;
-    });
-    expect(() => loadSite(dir)).toThrow(/works\.json.*used by two works/);
+    expect(() =>
+      parseWith((d) => {
+        const w = d.works.works as Entries;
+        w[1].image = w[0].image;
+      }),
+    ).toThrow(/works\.json.*used by two works/);
+  });
+
+  it('refuses a number, null or object where text belongs, naming the file', () => {
+    // Each of these once passed the build: a number broke the page on every
+    // request, the others were printed as "null" and "[object Object]".
+    expect(() => parseWith((d) => ((d.exhibitions.exhibitions as Entries)[0].title = 2026))).toThrow(
+      /exhibitions\.json: "title" of exhibition 1 must be text in quotes, not 2026/,
+    );
+    expect(() => parseWith((d) => (d.bio.bio as unknown[]).push(null))).toThrow(/bio\.json: paragraph \d+ is missing/);
+    expect(() => parseWith((d) => ((d.works.works as Entries)[0].medium = {}))).toThrow(/works\.json: "medium" of work/);
+    expect(() => parseWith((d) => (d.bio.tagline = 5))).toThrow(/bio\.json: "tagline"/);
+  });
+
+  it('refuses a placeholder flag that is not true or false, which would drop the sash', () => {
+    for (const bad of ['true', 1, null]) {
+      expect(() => parseWith((d) => (d.works.placeholder = bad)), String(bad)).toThrow(/works\.json: "placeholder"/);
+    }
   });
 
   it('refuses a bio without an email', () => {
-    const dir = contentWith('bio.json', (d) => {
-      delete d.email;
-    });
-    expect(() => loadSite(dir)).toThrow(/bio\.json.*email/);
+    expect(() => parseWith((d) => delete d.bio.email)).toThrow(/bio\.json.*email/);
   });
 
   it('names the file when one is not valid JSON', () => {
-    const dir = contentWith('bio.json', () => {});
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'christina-content-'));
+    onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }));
     fs.writeFileSync(path.join(dir, 'bio.json'), '{ not json');
     expect(() => loadSite(dir)).toThrow(/content\/bio\.json/);
   });
 
-  it('is a demo while any one file is still placeholder data', () => {
-    expect(loadSite().demo).toBe(true);
-    let dir = contentWith('works.json', (d) => {
-      d.placeholder = false;
-    });
-    expect(loadSite(dir).demo).toBe(true);
-    // All three real: no sash.
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'christina-real-'));
-    onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }));
-    fs.copyFileSync(path.join(CONTENT_DIR, 'images.json'), path.join(dir, 'images.json'));
-    for (const name of ['bio.json', 'works.json', 'exhibitions.json']) {
-      const d = JSON.parse(fs.readFileSync(path.join(CONTENT_DIR, name), 'utf8'));
-      delete d.placeholder;
-      fs.writeFileSync(path.join(dir, name), JSON.stringify(d));
-    }
-    expect(loadSite(dir).demo).toBe(false);
+  it('is a demo while any one file is placeholder data', () => {
+    // The flags are set here, not taken from content/: this must hold just the
+    // same once the real data has replaced the placeholders.
+    const demo = (bio: boolean, works: boolean, exhibitions: boolean) =>
+      parseWith((d) => {
+        d.bio.placeholder = bio;
+        d.works.placeholder = works;
+        d.exhibitions.placeholder = exhibitions;
+      }).demo;
+    expect(demo(true, false, false)).toBe(true);
+    expect(demo(false, true, false)).toBe(true);
+    expect(demo(false, false, true)).toBe(true);
+    expect(demo(false, false, false)).toBe(false);
+    expect(parseWith((d) => [d.bio, d.works, d.exhibitions].forEach((f) => delete f.placeholder)).demo).toBe(false);
   });
 });
 
@@ -151,6 +148,12 @@ describe('exhibitions', () => {
     expect(splitExhibitions(list, new Date('2027-04-26T12:00:00Z')).upcoming).toEqual([]);
   });
 
+  it('leaves out the section and its link when there are no shows at all', () => {
+    const html = renderHome({ ...loadSite(), exhibitions: [] }, { css: 'x', js: 'y' }, new Date('2026-11-08T12:00:00Z'));
+    expect(html).not.toMatch(/exhibitions"|>Exhibitions</);
+    expect(html).toContain('<a href="#about">About</a>');
+  });
+
   it('dates the © by the site\'s day too (Chicago, not UTC)', () => {
     const site = loadSite();
     const assets = { css: 'x', js: 'y' };
@@ -162,6 +165,7 @@ describe('exhibitions', () => {
   it('formats date ranges without repeating what both ends share', () => {
     expect(dateRange('2027-03-12', '2027-04-25')).toBe('12 March – 25 April 2027');
     expect(dateRange('2026-05-08', '2026-05-30')).toBe('8 – 30 May 2026');
+    expect(dateRange('2026-05-08', '2026-05-08')).toBe('8 May 2026');
     expect(dateRange('2026-12-04', '2027-01-15')).toBe('4 December 2026 – 15 January 2027');
   });
 });
@@ -185,7 +189,7 @@ describe('pictures in the repository', () => {
     .map((d) => path.join(ROOT, d))
     .filter((d) => fs.existsSync(d))
     .flatMap((d) => fs.readdirSync(d, { recursive: true }).map((f) => path.join(d, String(f))))
-    .filter((f) => /\.(jpe?g|png|webp|avif|tiff?|heic)$/i.test(f));
+    .filter((f) => IMAGE_EXT.test(f));
 
   it('there are pictures to check', () => {
     expect(files.length).toBeGreaterThan(0);

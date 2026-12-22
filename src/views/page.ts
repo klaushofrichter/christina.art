@@ -7,7 +7,7 @@ export type Assets = { css: string; js: string };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
   'September', 'October', 'November', 'December'];
 
-function esc(s: string): string {
+export function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
@@ -18,6 +18,7 @@ export function dateRange(from: string, to: string): string {
   const [fy, fm, fd] = from.split('-').map(Number);
   const [ty, tm, td] = to.split('-').map(Number);
   const end = `${td} ${MONTHS[tm - 1]} ${ty}`;
+  if (from === to) return end; // a single day
   if (fy !== ty) return `${fd} ${MONTHS[fm - 1]} ${fy} – ${end}`;
   if (fm === tm) return `${fd} – ${end}`;
   return `${fd} ${MONTHS[fm - 1]} – ${end}`;
@@ -95,7 +96,7 @@ function sash(site: Site): string {
  *  in vh: never smaller than svh, so a browser fetches at most a little more. */
 const HEIGHT_CAP = 'min(82vh, 1400px)';
 
-export function renderHome(site: Site, assets: Assets, today: Date = new Date()): string {
+export function renderHome(site: Site, assets: Assets, today: Date): string {
   const { upcoming, past } = splitExhibitions(site.exhibitions, today);
   // How wide each work is really drawn: the column (the screen less its
   // gutters, at most 1100px), but a tall picture is capped at 82% of the
@@ -109,7 +110,7 @@ export function renderHome(site: Site, assets: Assets, today: Date = new Date())
     .map((w, i) => {
       const caption = [w.year, w.medium, w.size].filter(Boolean).map((x) => esc(String(x))).join(' · ');
       return `<figure class="work reveal" id="work-${esc(w.slug)}">
-<a class="frame" href="${largest(w.slug, w.image)}" data-index="${i}" aria-label="${esc(w.title)}, view large">
+<a class="frame" href="${largest(w.slug, w.image)}" aria-label="${esc(w.title)}, view large">
 ${picture(w.slug, w.image, w.title, workSizes(w.image), i === 0)}
 </a>
 <figcaption><span class="title">${esc(w.title)}</span><span class="meta">${caption}</span></figcaption>
@@ -118,7 +119,18 @@ ${picture(w.slug, w.image, w.title, workSizes(w.image), i === 0)}
     .join('\n');
 
   const portrait = site.portrait
-    ? `<div class="portrait reveal">${picture('artist', site.portrait, `Portrait of ${site.artist}`, '(min-width: 900px) 360px, (min-width: 600px) 45vw, calc(100vw - 32px)')}</div>`
+    ? `<div class="portrait reveal">${picture('artist', site.portrait, `Portrait of ${site.artist}`, '(min-width: 760px) 360px, min(420px, calc(100vw - 32px))')}</div>`
+    : '';
+
+  // With no shows at all, neither the section nor its link in the bar.
+  const exhibitions = site.exhibitions.length
+    ? `<section class="exhibitions" id="exhibitions">
+<h2 class="reveal">Exhibitions</h2>
+${exhibitionGroup('Upcoming', upcoming)}
+${exhibitionGroup('Past', past)}
+</section>
+
+`
     : '';
 
   // The site's calendar year (Chicago), like everything else dated here.
@@ -152,8 +164,7 @@ ${sash(site)}<header class="bar">
 <a class="mark" href="#top">${esc(site.artist)}</a>
 <nav aria-label="Sections">
 <a href="#works">Works</a>
-<a href="#exhibitions">Exhibitions</a>
-<a href="#about">About</a>
+${exhibitions ? '<a href="#exhibitions">Exhibitions</a>\n' : ''}<a href="#about">About</a>
 </nav>
 </header>
 
@@ -167,13 +178,7 @@ ${sash(site)}<header class="bar">
 ${works}
 </section>
 
-<section class="exhibitions" id="exhibitions">
-<h2 class="reveal">Exhibitions</h2>
-${exhibitionGroup('Upcoming', upcoming)}
-${exhibitionGroup('Past', past)}
-</section>
-
-<section class="about" id="about">
+${exhibitions}<section class="about" id="about">
 <h2 class="reveal">About</h2>
 <div class="about-body">
 ${portrait}
@@ -197,11 +202,11 @@ ${site.about.map((p) => `<p class="reveal">${esc(p)}</p>`).join('\n')}
 ${sash(site)}<button class="lb-close" type="button" aria-label="Close">×</button>
 <figure>
 <div class="stage"></div>
-<figcaption><span class="meta"></span><span class="title"></span></figcaption>
+<figcaption aria-live="polite"><span class="meta"></span><span class="title"></span></figcaption>
 </figure>
 <div class="lb-bar">
 <button class="lb-prev" type="button" aria-label="Previous work">‹</button>
-<span class="count"></span>
+<span class="count" aria-live="polite"></span>
 <button class="lb-next" type="button" aria-label="Next work">›</button>
 </div>
 </dialog>

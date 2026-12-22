@@ -101,9 +101,20 @@ function entries(file: string, list: unknown[]): Record<string, unknown>[] {
   });
 }
 
-/** Reads the three content files plus the generated image manifest, and
- *  checks them. Throws on anything inconsistent, so bad data fails the build
- *  (and with it the deploy) rather than going live as a half-rendered page.
+/** A text field: a string with something in it. A number or null would pass a
+ *  looser check and then print as "null", or break the page when rendered. */
+function text(v: unknown, what: string): string {
+  if (v === undefined || v === null || v === '') throw new Error(`${what} is missing`);
+  if (typeof v !== 'string') throw new Error(`${what} must be text in quotes, not ${JSON.stringify(v)}`);
+  return v;
+}
+
+/** The four content files, parsed: the three edited ones and the image manifest. */
+export type ContentData = Record<'bio' | 'works' | 'exhibitions' | 'images', Record<string, unknown>>;
+
+/** Checks the content and merges it into what the page shows. Throws on
+ *  anything inconsistent, so bad data fails the build (and with it the
+ *  deploy) rather than going live as a half-rendered page.
  *
  *    content/bio.json          artist, tagline, description, email, bio[]
  *    content/works.json        works[]: image (slug), title, year, medium, size?
@@ -112,75 +123,89 @@ function entries(file: string, list: unknown[]): Record<string, unknown>[] {
  *
  *  Each of the three may carry "placeholder": true; any one of them does, the
  *  site shows the DEMO sash. */
-export function loadSite(dir: string = CONTENT_DIR): Site {
-  const bio = readJson(dir, 'bio.json');
-  const worksFile = readJson(dir, 'works.json');
-  const exFile = readJson(dir, 'exhibitions.json');
-  const images = readJson(dir, 'images.json') as {
-    works?: Record<string, ImageEntry>;
-    artist?: ImageEntry;
-  };
+export function parseSite(data: ContentData): Site {
+  const { bio, works: worksFile, exhibitions: exFile } = data;
+  const images = data.images as { works?: Record<string, ImageEntry>; artist?: ImageEntry };
 
-  for (const key of ['artist', 'tagline', 'description', 'email']) {
-    if (typeof bio[key] !== 'string' || !bio[key]) throw new Error(`content/bio.json: "${key}" is missing`);
+  for (const [name, file] of Object.entries({ bio, works: worksFile, exhibitions: exFile })) {
+    // Anything but true would drop the sash, so a "true" in quotes must not pass.
+    if (file.placeholder !== undefined && typeof file.placeholder !== 'boolean') {
+      throw new Error(`content/${name}.json: "placeholder" must be true or false, without quotes`);
+    }
   }
+  const bioText = (key: string) => text(bio[key], `content/bio.json: "${key}"`);
   if (!Array.isArray(bio.bio)) throw new Error('content/bio.json: "bio" must be a list of paragraphs');
   if (!Array.isArray(worksFile.works) || !worksFile.works.length) throw new Error('content/works.json: no works');
   if (!Array.isArray(exFile.exhibitions)) throw new Error('content/exhibitions.json: "exhibitions" must be a list');
 
   const seen = new Set<string>();
   const works: Work[] = entries('works.json', worksFile.works).map((w, i) => {
-    const slug = String(w.image ?? '');
+    const slug = text(w.image, `content/works.json: "image" of work ${i + 1}`);
     const image = images.works?.[slug];
     if (!image) throw new Error(`content/works.json: work ${i + 1} names image "${slug}", which images.json does not have`);
     if (seen.has(slug)) throw new Error(`content/works.json: image "${slug}" is used by two works`);
     seen.add(slug);
-    if (!w.title) throw new Error(`content/works.json: work "${slug}" has no title`);
+    const field = (key: string) => text(w[key], `content/works.json: "${key}" of work "${slug}"`);
     const year = Number(w.year);
     if (!isYear(year)) {
       throw new Error(`content/works.json: work "${slug}" has year "${w.year}", which is not a year`);
     }
     return {
       slug,
-      title: String(w.title),
+      title: field('title'),
       year,
-      medium: String(w.medium ?? ''),
-      size: w.size ? String(w.size) : undefined,
+      medium: w.medium ? field('medium') : '',
+      size: w.size ? field('size') : undefined,
       image,
     };
   });
 
-  const exhibitions: Exhibition[] = entries('exhibitions.json', exFile.exhibitions).map((e) => {
-    for (const key of ['title', 'kind', 'venue', 'city', 'from', 'to']) {
-      if (!e[key]) throw new Error(`content/exhibitions.json: an exhibition has no "${key}"`);
+  const exhibitions: Exhibition[] = entries('exhibitions.json', exFile.exhibitions).map((e, i) => {
+    const field = (key: string) => text(e[key], `content/exhibitions.json: "${key}" of exhibition ${i + 1}`);
+    const show = {
+      title: field('title'),
+      kind: field('kind'),
+      venue: field('venue'),
+      city: field('city'),
+      from: field('from'),
+      to: field('to'),
+    };
+    if (!isCalendarDate(show.from) || !isCalendarDate(show.to)) {
+      throw new Error(`content/exhibitions.json: "${show.title}" dates must be YYYY-MM-DD, and real days`);
     }
-    if (!isCalendarDate(String(e.from)) || !isCalendarDate(String(e.to))) {
-      throw new Error(`content/exhibitions.json: "${e.title}" dates must be YYYY-MM-DD, and real days`);
+    if (show.from > show.to) {
+      throw new Error(`content/exhibitions.json: "${show.title}" ends (${show.to}) before it opens (${show.from})`);
     }
-    if (String(e.from) > String(e.to)) {
-      throw new Error(`content/exhibitions.json: "${e.title}" ends (${e.to}) before it opens (${e.from})`);
-    }
-    const { title, kind, venue, city, from, to } = e as Record<string, string>;
-    return { title, kind, venue, city, from, to };
+    return show;
   });
 
   return {
-    artist: bio.artist as string,
-    tagline: bio.tagline as string,
-    description: bio.description as string,
-    email: bio.email as string,
+    artist: bioText('artist'),
+    tagline: bioText('tagline'),
+    description: bioText('description'),
+    email: bioText('email'),
     works,
-    about: (bio.bio as unknown[]).map(String),
+    about: bio.bio.map((p, i) => text(p, `content/bio.json: paragraph ${i + 1}`)),
     portrait: images.artist ?? null,
     exhibitions,
     demo: [bio, worksFile, exFile].some((f) => f.placeholder === true),
   };
 }
 
+/** The content sources, read and checked (parseSite). */
+export function loadSite(dir: string = CONTENT_DIR): Site {
+  return parseSite({
+    bio: readJson(dir, 'bio.json'),
+    works: readJson(dir, 'works.json'),
+    exhibitions: readJson(dir, 'exhibitions.json'),
+    images: readJson(dir, 'images.json'),
+  });
+}
+
 /** What the server reads at startup: the content compiled at build time.
  *  Falls back to the sources, so tests and `npm run dev` need no build. */
-export function loadCompiled(file: string = COMPILED): Site {
-  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8')) as Site;
+export function loadCompiled(): Site {
+  if (fs.existsSync(COMPILED)) return JSON.parse(fs.readFileSync(COMPILED, 'utf8')) as Site;
   return loadSite();
 }
 
@@ -188,7 +213,7 @@ export function loadCompiled(file: string = COMPILED): Site {
  *  UTC date would close a show at 6 or 7 in the evening of its last day. */
 const SITE_TIMEZONE = 'America/Chicago';
 
-export function siteDate(at: Date = new Date()): string {
+export function siteDate(at: Date): string {
   // en-CA formats as YYYY-MM-DD.
   return new Intl.DateTimeFormat('en-CA', { timeZone: SITE_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
 }
@@ -196,7 +221,7 @@ export function siteDate(at: Date = new Date()): string {
 /** Upcoming (soonest first) and past (latest first), relative to `today` in
  *  the site's time zone. An exhibition that is on now, its last day included,
  *  counts as upcoming: it is still worth going. */
-export function splitExhibitions(list: Exhibition[], today: Date = new Date()) {
+export function splitExhibitions(list: Exhibition[], today: Date) {
   const iso = siteDate(today);
   const upcoming = list.filter((e) => e.to >= iso).sort((a, b) => a.from.localeCompare(b.from));
   const past = list.filter((e) => e.to < iso).sort((a, b) => b.from.localeCompare(a.from));
