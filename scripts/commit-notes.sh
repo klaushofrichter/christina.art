@@ -43,8 +43,12 @@ while read -r sha; do
   fi
 done < <(git log --no-merges --reverse --format=%H "$RANGE")
 
+# "@word" would become a mention: GitHub notifies that user and lists them as a contributor of the
+# release (a test tag or an npm scope is enough). A zero-width space after the @ keeps it as text.
+out=$(printf '%s' "$out" | sed -E "s/(^|[^A-Za-z0-9_.+-])@([A-Za-z0-9])/\\1@$(printf '\342\200\213')\\2/g")
+
 printf '## What changed\n\n'
-if [ -n "$out" ]; then printf '%s\n' "$out"; else printf -- '- No changes since the previous release apart from maintenance commits.\n\n'; fi
+if [ -n "$out" ]; then printf '%s\n\n' "$out"; else printf -- '- No changes since the previous release apart from maintenance commits.\n\n'; fi
 if [ -n "$PREV" ] && [ -n "$NEW" ]; then
   echo "All commits: https://github.com/${GITHUB_REPOSITORY:?set GITHUB_REPOSITORY=owner/repo}/compare/${PREV}...${NEW}"
 fi

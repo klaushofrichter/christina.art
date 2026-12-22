@@ -48,7 +48,9 @@ fi
 repeats=0
 while IFS= read -r line; do
   [ ${#line} -ge 24 ] || continue
-  if printf '%s' "$previous" | grep -Fqx -- "$line"; then
+  # Not through a pipe: grep -q stops at the first match, and with pipefail the
+  # writer's broken pipe would then count as "no match" for long notes.
+  if grep -Fqx -- "$line" <<< "$previous"; then
     repeats=$((repeats + 1))
     [ "$repeats" -le 3 ] && echo "    $line"
   fi

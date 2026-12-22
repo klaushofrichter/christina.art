@@ -101,6 +101,14 @@ function entries(file: string, list: unknown[]): Record<string, unknown>[] {
   });
 }
 
+/** A text field: a string with something in it. A number or null would pass a
+ *  looser check and then print as "null", or break the page when rendered. */
+function text(v: unknown, what: string): string {
+  if (v === undefined || v === null || v === '') throw new Error(`${what} is missing`);
+  if (typeof v !== 'string') throw new Error(`${what} must be text in quotes, not ${JSON.stringify(v)}`);
+  return v;
+}
+
 /** The four content files, parsed: the three edited ones and the image manifest. */
 export type ContentData = Record<'bio' | 'works' | 'exhibitions' | 'images', Record<string, unknown>>;
 
@@ -119,56 +127,65 @@ export function parseSite(data: ContentData): Site {
   const { bio, works: worksFile, exhibitions: exFile } = data;
   const images = data.images as { works?: Record<string, ImageEntry>; artist?: ImageEntry };
 
-  for (const key of ['artist', 'tagline', 'description', 'email']) {
-    if (typeof bio[key] !== 'string' || !bio[key]) throw new Error(`content/bio.json: "${key}" is missing`);
+  for (const [name, file] of Object.entries({ bio, works: worksFile, exhibitions: exFile })) {
+    // Anything but true would drop the sash, so a "true" in quotes must not pass.
+    if (file.placeholder !== undefined && typeof file.placeholder !== 'boolean') {
+      throw new Error(`content/${name}.json: "placeholder" must be true or false, without quotes`);
+    }
   }
+  const bioText = (key: string) => text(bio[key], `content/bio.json: "${key}"`);
   if (!Array.isArray(bio.bio)) throw new Error('content/bio.json: "bio" must be a list of paragraphs');
   if (!Array.isArray(worksFile.works) || !worksFile.works.length) throw new Error('content/works.json: no works');
   if (!Array.isArray(exFile.exhibitions)) throw new Error('content/exhibitions.json: "exhibitions" must be a list');
 
   const seen = new Set<string>();
   const works: Work[] = entries('works.json', worksFile.works).map((w, i) => {
-    const slug = String(w.image ?? '');
+    const slug = text(w.image, `content/works.json: "image" of work ${i + 1}`);
     const image = images.works?.[slug];
     if (!image) throw new Error(`content/works.json: work ${i + 1} names image "${slug}", which images.json does not have`);
     if (seen.has(slug)) throw new Error(`content/works.json: image "${slug}" is used by two works`);
     seen.add(slug);
-    if (!w.title) throw new Error(`content/works.json: work "${slug}" has no title`);
+    const field = (key: string) => text(w[key], `content/works.json: "${key}" of work "${slug}"`);
     const year = Number(w.year);
     if (!isYear(year)) {
       throw new Error(`content/works.json: work "${slug}" has year "${w.year}", which is not a year`);
     }
     return {
       slug,
-      title: String(w.title),
+      title: field('title'),
       year,
-      medium: String(w.medium ?? ''),
-      size: w.size ? String(w.size) : undefined,
+      medium: w.medium ? field('medium') : '',
+      size: w.size ? field('size') : undefined,
       image,
     };
   });
 
-  const exhibitions: Exhibition[] = entries('exhibitions.json', exFile.exhibitions).map((e) => {
-    for (const key of ['title', 'kind', 'venue', 'city', 'from', 'to']) {
-      if (!e[key]) throw new Error(`content/exhibitions.json: an exhibition has no "${key}"`);
+  const exhibitions: Exhibition[] = entries('exhibitions.json', exFile.exhibitions).map((e, i) => {
+    const field = (key: string) => text(e[key], `content/exhibitions.json: "${key}" of exhibition ${i + 1}`);
+    const show = {
+      title: field('title'),
+      kind: field('kind'),
+      venue: field('venue'),
+      city: field('city'),
+      from: field('from'),
+      to: field('to'),
+    };
+    if (!isCalendarDate(show.from) || !isCalendarDate(show.to)) {
+      throw new Error(`content/exhibitions.json: "${show.title}" dates must be YYYY-MM-DD, and real days`);
     }
-    if (!isCalendarDate(String(e.from)) || !isCalendarDate(String(e.to))) {
-      throw new Error(`content/exhibitions.json: "${e.title}" dates must be YYYY-MM-DD, and real days`);
+    if (show.from > show.to) {
+      throw new Error(`content/exhibitions.json: "${show.title}" ends (${show.to}) before it opens (${show.from})`);
     }
-    if (String(e.from) > String(e.to)) {
-      throw new Error(`content/exhibitions.json: "${e.title}" ends (${e.to}) before it opens (${e.from})`);
-    }
-    const { title, kind, venue, city, from, to } = e as Record<string, string>;
-    return { title, kind, venue, city, from, to };
+    return show;
   });
 
   return {
-    artist: bio.artist as string,
-    tagline: bio.tagline as string,
-    description: bio.description as string,
-    email: bio.email as string,
+    artist: bioText('artist'),
+    tagline: bioText('tagline'),
+    description: bioText('description'),
+    email: bioText('email'),
     works,
-    about: (bio.bio as unknown[]).map(String),
+    about: bio.bio.map((p, i) => text(p, `content/bio.json: paragraph ${i + 1}`)),
     portrait: images.artist ?? null,
     exhibitions,
     demo: [bio, worksFile, exFile].some((f) => f.placeholder === true),

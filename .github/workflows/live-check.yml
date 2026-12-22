@@ -37,15 +37,6 @@ jobs:
     env:
       BASE_URL: https://christinaschwarz.art
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
-
-      - run: npm ci
-
       # The newest release is what must be live: after a deploy it is the one
       # that deploy cut. The deploy finished already, so no waiting is needed.
       - name: Which release should be live
@@ -57,6 +48,19 @@ jobs:
           tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
           echo "expecting ${tag}"
+
+      # That release's own tests: main may already hold tests for work that is
+      # not live yet.
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ steps.rel.outputs.version }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
 
       - name: Install the browsers
         run: scripts/install-browsers.sh chromium webkit

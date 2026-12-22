@@ -77,6 +77,23 @@ describe('content/*.json', () => {
     ).toThrow(/works\.json.*used by two works/);
   });
 
+  it('refuses a number, null or object where text belongs, naming the file', () => {
+    // Each of these once passed the build: a number broke the page on every
+    // request, the others were printed as "null" and "[object Object]".
+    expect(() => parseWith((d) => ((d.exhibitions.exhibitions as Entries)[0].title = 2026))).toThrow(
+      /exhibitions\.json: "title" of exhibition 1 must be text in quotes, not 2026/,
+    );
+    expect(() => parseWith((d) => (d.bio.bio as unknown[]).push(null))).toThrow(/bio\.json: paragraph \d+ is missing/);
+    expect(() => parseWith((d) => ((d.works.works as Entries)[0].medium = {}))).toThrow(/works\.json: "medium" of work/);
+    expect(() => parseWith((d) => (d.bio.tagline = 5))).toThrow(/bio\.json: "tagline"/);
+  });
+
+  it('refuses a placeholder flag that is not true or false, which would drop the sash', () => {
+    for (const bad of ['true', 1, null]) {
+      expect(() => parseWith((d) => (d.works.placeholder = bad)), String(bad)).toThrow(/works\.json: "placeholder"/);
+    }
+  });
+
   it('refuses a bio without an email', () => {
     expect(() => parseWith((d) => delete d.bio.email)).toThrow(/bio\.json.*email/);
   });
@@ -131,6 +148,12 @@ describe('exhibitions', () => {
     expect(splitExhibitions(list, new Date('2027-04-26T12:00:00Z')).upcoming).toEqual([]);
   });
 
+  it('leaves out the section and its link when there are no shows at all', () => {
+    const html = renderHome({ ...loadSite(), exhibitions: [] }, { css: 'x', js: 'y' }, new Date('2026-11-08T12:00:00Z'));
+    expect(html).not.toMatch(/exhibitions"|>Exhibitions</);
+    expect(html).toContain('<a href="#about">About</a>');
+  });
+
   it('dates the © by the site\'s day too (Chicago, not UTC)', () => {
     const site = loadSite();
     const assets = { css: 'x', js: 'y' };
@@ -142,6 +165,7 @@ describe('exhibitions', () => {
   it('formats date ranges without repeating what both ends share', () => {
     expect(dateRange('2027-03-12', '2027-04-25')).toBe('12 March – 25 April 2027');
     expect(dateRange('2026-05-08', '2026-05-30')).toBe('8 – 30 May 2026');
+    expect(dateRange('2026-05-08', '2026-05-08')).toBe('8 May 2026');
     expect(dateRange('2026-12-04', '2027-01-15')).toBe('4 December 2026 – 15 January 2027');
   });
 });

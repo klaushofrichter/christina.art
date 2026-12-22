@@ -57,6 +57,10 @@ jobs:
           cat /tmp/health.json; echo
           grep -q '"version":"pr-check"' /tmp/health.json \
             || { echo "::error::container did not report the stamped version"; docker logs pr; exit 1; }
+          # Asked to stop, it must exit by itself (0) rather than be killed (137).
+          docker stop -t 15 pr
+          code=$(docker inspect -f '{{.State.ExitCode}}' pr)
+          [ "$code" = "0" ] || { echo "::error::container did not stop on SIGTERM (exit code ${code})"; exit 1; }
           docker rm -f pr
 
       # Only on the way to production: that merge cuts a release, and notes

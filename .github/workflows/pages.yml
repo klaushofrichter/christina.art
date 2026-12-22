@@ -3,7 +3,7 @@ name: GitHub Pages backup
 # A static copy of the released site on GitHub Pages, as a backup location
 # (Klaus, 2026-11-08): https://klaushofrichter.github.io/christina.art/
 #
-# It mirrors what is on `production`, so it is rebuilt after every successful
+# It mirrors the latest release, so it is rebuilt after every successful
 # deploy, and daily, because exhibitions move from Upcoming to Past by date
 # and a static page only knows the day it was built. The copy is marked
 # noindex and its canonical link names https://christinaschwarz.art, so it
@@ -12,7 +12,7 @@ name: GitHub Pages backup
 # Runs on GitHub's runners, not the in-cluster one: it touches nothing in the
 # cluster. A workflow_run (and a schedule) runs in the context of the default
 # branch, which is what the github-pages environment allows by default; the
-# checkout below picks the released code from `production`.
+# checkout below picks the released code by its tag.
 #
 # One-time setup, by the repo owner: Settings → Pages → Source: GitHub Actions.
 on:
@@ -38,17 +38,6 @@ jobs:
     outputs:
       version: ${{ steps.rel.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: production
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
-
-      - run: npm ci
-
       # The footer shows the release, as on the real site.
       - name: Which release is live
         id: rel
@@ -59,6 +48,17 @@ jobs:
           tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
           echo "building the copy of ${tag}"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ steps.rel.outputs.version }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
 
       - name: Build the static copy
         env:

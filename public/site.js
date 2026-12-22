@@ -73,8 +73,8 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!dialog || typeof dialog.showModal !== 'function') return;
 
   // The enlarged view reuses each work's own <picture>: cloned, then told how
-  // wide it will be drawn there (`.stage img` in site.css: the screen's width
-  // less 24px, but no taller than its height less 190px), so the browser picks
+  // wide it will be drawn there (`.stage img` in site.css, upright and on a
+  // phone held sideways: the room left by the words), so the browser picks
   // the file that fits from the same srcset. Nothing read from the page is ever
   // turned into markup or a URL string here, which is what keeps this free of
   // DOM-based injection.
@@ -87,15 +87,18 @@ document.addEventListener('DOMContentLoaded', () => {
   let opener = null;
   // A reload keeps the history entry of an open view; it is not ours anymore.
   if (history.state && history.state.lightbox) history.replaceState(null, '', location.pathname + location.search);
-  // history.back() is asynchronous: its popstate must not close a view opened
-  // again before it arrived.
+  // history.back() is asynchronous. While one from close() is on its way, no
+  // history call is made: Chrome would undo a new entry, Firefox would drop the
+  // back. A view opened meanwhile gets its entry when the popstate arrives.
   let backPending = false;
 
   function enlarged(figure) {
     const pic = figure.querySelector('picture').cloneNode(true);
     const img = pic.querySelector('img');
     const aspect = Number(img.getAttribute('width')) / Number(img.getAttribute('height'));
-    const sizes = `min(calc(100vw - 24px), calc((100vh - 190px) * ${aspect}))`;
+    const sizes =
+      `(max-height: 500px) and (orientation: landscape) min(calc(100vw - 224px), calc((100vh - 24px) * ${aspect})), ` +
+      `min(calc(100vw - 24px), calc((100vh - 190px) * ${aspect}))`;
     for (const el of pic.querySelectorAll('source, img')) el.sizes = sizes;
     img.loading = 'eager'; // the colour behind it came with the clone
     return pic;
@@ -118,14 +121,14 @@ document.addEventListener('DOMContentLoaded', () => {
     dialog.showModal();
     document.body.classList.add('locked');
     // Back closes the picture, as people expect on a phone.
-    history.pushState({ lightbox: true }, '', `#view-${index + 1}`);
+    if (!backPending) history.pushState({ lightbox: true }, '', `#view-${index + 1}`);
   }
 
   function close(fromHistory) {
     if (!dialog.open) return;
     dialog.close();
     document.body.classList.remove('locked');
-    if (!fromHistory && history.state && history.state.lightbox) {
+    if (!fromHistory && !backPending && history.state && history.state.lightbox) {
       backPending = true;
       history.back();
     }
@@ -134,7 +137,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function step(d) {
     render(index + d);
-    history.replaceState({ lightbox: true }, '', `#view-${index + 1}`);
+    if (!backPending) history.replaceState({ lightbox: true }, '', `#view-${index + 1}`);
   }
 
   works.forEach((figure, i) => {
@@ -162,8 +165,12 @@ document.addEventListener('DOMContentLoaded', () => {
     else if (ev.key === 'ArrowLeft') step(-1);
   });
   window.addEventListener('popstate', () => {
-    if (backPending) backPending = false; // our own close, already done
-    else close(true);
+    if (!backPending) {
+      close(true);
+      return;
+    }
+    backPending = false; // our own close, already done
+    if (dialog.open) history.pushState({ lightbox: true }, '', `#view-${index + 1}`);
   });
 
   // Swipe: a mostly horizontal drag of 50px or more pages; anything else is
@@ -173,8 +180,14 @@ document.addEventListener('DOMContentLoaded', () => {
   let sx = 0;
   let sy = 0;
   let swiping = false;
+  // Zoomed in, one finger looks around the picture: no paging then, and
+  // site.css lets it pan in every direction.
+  const zoomed = () => Boolean(window.visualViewport) && window.visualViewport.scale > 1.01;
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', () => dialog.classList.toggle('zoomed', zoomed()));
+  }
   stage.addEventListener('touchstart', (ev) => {
-    swiping = ev.touches.length === 1;
+    swiping = ev.touches.length === 1 && !zoomed();
     if (!swiping) return;
     sx = ev.touches[0].clientX;
     sy = ev.touches[0].clientY;
