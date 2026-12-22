@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Refuse to release notes that have already been published.
 #
-# Release notes are whatever sits under `## [Unreleased]` in CHANGELOG.md,
-# followed by the commits since the last release. deploy-production.yml takes
+# Release notes are the commits since the last release, followed by whatever
+# sits under `## [Unreleased]` in CHANGELOG.md. deploy-production.yml takes
 # the published lines out of that section on main after each release
 # (scripts/clear-unreleased.sh); when that step fails, or a promotion races it,
 # the next release would republish the last one's notes word for word.
@@ -56,7 +56,7 @@ done <<< "$unreleased"
 
 if [ "$repeats" -gt 0 ]; then
   echo "::error::CHANGELOG.md [Unreleased] still holds notes already published in ${tag} (${repeats} lines match)."
-  echo "Emptying that section is part of promoting to production — see CLAUDE.md."
+  echo "The deploy clears them from main after each release; that step failed or has not run yet. Remove those lines by hand."
   exit 1
 fi
 

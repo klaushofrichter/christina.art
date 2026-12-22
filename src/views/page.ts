@@ -7,7 +7,7 @@ export type Assets = { css: string; js: string };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
   'September', 'October', 'November', 'December'];
 
-function esc(s: string): string {
+export function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
@@ -95,7 +95,7 @@ function sash(site: Site): string {
  *  in vh: never smaller than svh, so a browser fetches at most a little more. */
 const HEIGHT_CAP = 'min(82vh, 1400px)';
 
-export function renderHome(site: Site, assets: Assets, today: Date = new Date()): string {
+export function renderHome(site: Site, assets: Assets, today: Date): string {
   const { upcoming, past } = splitExhibitions(site.exhibitions, today);
   // How wide each work is really drawn: the column (the screen less its
   // gutters, at most 1100px), but a tall picture is capped at 82% of the
@@ -109,7 +109,7 @@ export function renderHome(site: Site, assets: Assets, today: Date = new Date())
     .map((w, i) => {
       const caption = [w.year, w.medium, w.size].filter(Boolean).map((x) => esc(String(x))).join(' · ');
       return `<figure class="work reveal" id="work-${esc(w.slug)}">
-<a class="frame" href="${largest(w.slug, w.image)}" data-index="${i}" aria-label="${esc(w.title)}, view large">
+<a class="frame" href="${largest(w.slug, w.image)}" aria-label="${esc(w.title)}, view large">
 ${picture(w.slug, w.image, w.title, workSizes(w.image), i === 0)}
 </a>
 <figcaption><span class="title">${esc(w.title)}</span><span class="meta">${caption}</span></figcaption>
@@ -118,7 +118,7 @@ ${picture(w.slug, w.image, w.title, workSizes(w.image), i === 0)}
     .join('\n');
 
   const portrait = site.portrait
-    ? `<div class="portrait reveal">${picture('artist', site.portrait, `Portrait of ${site.artist}`, '(min-width: 900px) 360px, (min-width: 600px) 45vw, calc(100vw - 32px)')}</div>`
+    ? `<div class="portrait reveal">${picture('artist', site.portrait, `Portrait of ${site.artist}`, '(min-width: 760px) 360px, min(420px, calc(100vw - 32px))')}</div>`
     : '';
 
   // The site's calendar year (Chicago), like everything else dated here.

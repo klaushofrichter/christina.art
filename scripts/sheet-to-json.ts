@@ -21,15 +21,14 @@
  *   The credential is never printed or written anywhere.
  *
  * Before writing anything it checks the result exactly as the build will
- * (src/content.ts loadSite, with the current content/images.json), so a sheet
+ * (src/content.ts parseSite, with the current content/images.json), so a sheet
  * that names a missing picture or a bad date never reaches content/.
  * The sheet layout is described in scripts/sheet-format.ts.
  */
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 import { TABS, Tables, mapTabs, parseCsv, tablesToJson } from './sheet-format';
-import { describeSite, loadSite } from '../src/content';
+import { CONTENT_DIR, describeSite, parseSite } from '../src/content';
 
 const DEFAULT_SHEET = '1hdMzpoa5A8JrmHo70GWsRPYjOqpItfwZVrvAmQOGS_c';
 const DEFAULT_GIDS = 'meta=538870118,bio=532993124,works=838298317,exhibitions=684199705';
@@ -60,7 +59,6 @@ async function accessToken(): Promise<string | undefined> {
   if (!body.access_token) throw new Error(`Google refused the credential: ${body.error ?? res.status} ${body.error_description ?? ''}`.trim());
   return body.access_token;
 }
-const ROOT = path.join(__dirname, '..');
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -128,23 +126,20 @@ async function readTables(): Promise<Tables> {
 }
 
 async function main(): Promise<void> {
-  const outDir = path.resolve(arg('out') ?? path.join(ROOT, 'content'));
   const files = tablesToJson(await readTables());
 
   // Check it the way the build will, against the pictures that exist.
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sheet-content-'));
-  try {
-    fs.copyFileSync(path.join(ROOT, 'content', 'images.json'), path.join(tmp, 'images.json'));
-    for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(tmp, name), text);
-    const site = loadSite(tmp);
-    console.log(`sheet ok: ${describeSite(site)}`);
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
+  const site = parseSite({
+    bio: JSON.parse(files['bio.json']),
+    works: JSON.parse(files['works.json']),
+    exhibitions: JSON.parse(files['exhibitions.json']),
+    images: JSON.parse(fs.readFileSync(path.join(CONTENT_DIR, 'images.json'), 'utf8')),
+  });
+  console.log(`sheet ok: ${describeSite(site)}`);
 
   let changed = 0;
   for (const [name, text] of Object.entries(files)) {
-    const target = path.join(outDir, name);
+    const target = path.join(CONTENT_DIR, name);
     const before = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
     if (before === text) {
       console.log(`  ${name}: unchanged`);
@@ -158,7 +153,7 @@ async function main(): Promise<void> {
     console.log(changed ? `${changed} file(s) would change (--check: nothing written)` : 'content/ matches the sheet');
     process.exitCode = changed ? 1 : 0;
   } else {
-    console.log(changed ? `wrote ${changed} file(s) to ${path.relative(process.cwd(), outDir) || '.'}` : 'nothing to write');
+    console.log(changed ? `wrote ${changed} file(s) to content/` : 'nothing to write');
   }
 }
 

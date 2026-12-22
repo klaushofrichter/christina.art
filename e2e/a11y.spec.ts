@@ -6,7 +6,7 @@
  */
 import { test, expect, Page } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
-import { scrollThrough } from './helpers';
+import { openWork, scrollThrough } from './helpers';
 
 // Reduced motion makes every reveal visible at once, so axe judges the page as
 // a reader finally sees it rather than mid-fade.
@@ -30,11 +30,10 @@ for (const scheme of ['light', 'dark'] as const) {
     await audit(page);
   });
 
-  test(`@live the enlarged view meets WCAG 2.2 AA (${scheme})`, async ({ page }) => {
+  test(`@live the enlarged view meets WCAG 2.2 AA (${scheme})`, async ({ page, isMobile }) => {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
     await page.goto('/');
-    await page.locator('figure.work .frame').first().click();
-    await expect(page.locator('dialog.lightbox')).toBeVisible();
+    await openWork(page, isMobile);
     await audit(page);
   });
 }

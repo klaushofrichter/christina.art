@@ -58,18 +58,8 @@ jobs:
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
           echo "expecting ${tag}"
 
-      # The browsers for this Playwright version, kept between runs (~400 MB).
-      # install still runs: it adds the system packages, which are not cached.
-      - uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-
       - name: Install the browsers
-        run: |
-          sudo rm -f /etc/apt/sources.list.d/google-chrome.list \
-                     /etc/apt/sources.list.d/google-chrome.sources
-          npx playwright install --with-deps chromium webkit
+        run: scripts/install-browsers.sh chromium webkit
 
       - name: Walk the live site (desktop, Android, iPhone)
         env:

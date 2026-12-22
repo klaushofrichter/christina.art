@@ -25,6 +25,9 @@ export default defineConfig({
   // Retries hide nothing locally; in CI one retry absorbs a runner hiccup and
   // the report still shows the test as flaky.
   retries: process.env.CI ? 1 : 0,
+  // Every core in CI (the default is half): the walk is the longest step of the
+  // slowest required check. Not against the live site, which is one small pod.
+  workers: process.env.CI && !LIVE ? '100%' : undefined,
   forbidOnly: !!process.env.CI,
   timeout: LIVE ? 60_000 : 30_000,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',

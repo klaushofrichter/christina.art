@@ -134,17 +134,11 @@ heading exactly.
 
 ## The www redirect
 
-A Knative `DomainMapping` can rewrite the Host header to the ksvc's internal
-name before the request reaches the pod, so an in-app redirect keyed on the
-host may never see `www.`. kube-setup already has a proven cluster-side
-pattern for exactly this (`manifests/insta/insta-legacy-redirect.yaml`: a
-Traefik `redirectRegex` IngressRoute in `kourier-system`, priority 1000, ACME
-path exempted, with the www certificate kept on the knative-gateway Ingress).
-That is the recommended primary. `src/canonical.ts` redirects too, reading
-`req.hostname` (Host, or X-Forwarded-Host through `trust proxy`), and is the
-fallback if the original host does reach the app. The deploy's smoke test
-checks the behaviour from outside either way, accepting 301 or 308 (Traefik
-answers HEAD/POST with 308).
+The app does it itself (`src/canonical.ts`): 301 for any host starting with
+`www.`. It is the only redirect there is; nothing in the cluster backs it up.
+The visitor's hostname arrives intact through the `DomainMapping`, as Host and
+as X-Forwarded-Host (measured 2026-11-08; `req.hostname` reads either). The
+deploy's smoke test checks it from outside, accepting 301 or 308.
 
 ## Branches
 
