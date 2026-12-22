@@ -38,8 +38,11 @@ test('@live the home page loads completely, every picture included', async ({ pa
   for (const fig of await works.all()) {
     await expect(fig.locator('figcaption .title')).not.toBeEmpty();
   }
-  await expect(page.locator('#exhibitions h2')).toHaveText('Exhibitions');
-  expect(await page.locator('#exhibitions .show').count()).toBeGreaterThan(0);
+  // The section is there only when there are shows to list.
+  if (await page.locator('#exhibitions').count()) {
+    await expect(page.locator('#exhibitions h2')).toHaveText('Exhibitions');
+    expect(await page.locator('#exhibitions .show').count()).toBeGreaterThan(0);
+  }
   await expect(page.locator('#about h2')).toHaveText('About');
   await expect(page.locator('#about .bio p').first()).not.toBeEmpty();
   await expect(page.locator('a.email')).toHaveAttribute('href', /^mailto:[^@\s]+@[^@\s]+\.[a-z]+$/);
@@ -56,11 +59,15 @@ test('@live the home page loads completely, every picture included', async ({ pa
 test('@live every section link lands on its section', async ({ page, isMobile }) => {
   const problems = watchProblems(page);
   await page.goto('/');
-  for (const [name, id] of [['Exhibitions', 'exhibitions'], ['About', 'about'], ['Works', 'works']]) {
-    await press(page, isMobile, page.locator('.bar nav').getByRole('link', { name }));
-    await expect(page).toHaveURL(new RegExp(`#${id}$`));
+  const links = page.locator('.bar nav a');
+  const ids = await links.evaluateAll((as) => as.map((a) => a.getAttribute('href')!));
+  expect(ids).toEqual(expect.arrayContaining(['#works', '#about']));
+  // From the second on, then back up to the first.
+  for (const id of [...ids.slice(1), ids[0]]) {
+    await press(page, isMobile, page.locator(`.bar nav a[href="${id}"]`));
+    await expect(page).toHaveURL(new RegExp(`${id}$`));
     // Smooth scrolling over a long page can take a few seconds.
-    await expect(page.locator(`#${id}`)).toBeInViewport({ timeout: 10_000 });
+    await expect(page.locator(id)).toBeInViewport({ timeout: 10_000 });
   }
   expect(problems).toEqual([]);
 });
@@ -216,6 +223,30 @@ test('closing and at once opening another work keeps the new one open', async ({
   await page.waitForTimeout(500);
   await expect(box).toBeVisible();
   await expect(box.locator('.count')).toHaveText(/^2 \//);
+  // And Back closes that view; it must not leave the site.
+  await page.goBack();
+  await expect(box).toBeHidden();
+  expect(new URL(page.url()).pathname).toBe('/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+});
+
+test('closing, reopening and closing again at once stays on the site', async ({ page, isMobile }) => {
+  await page.goto('/');
+  const box = await openWork(page, isMobile);
+  await page.evaluate(() => {
+    const close = document.querySelector('dialog.lightbox .lb-close') as HTMLElement;
+    close.click();
+    (document.querySelectorAll('figure.work .frame')[1] as HTMLElement).click();
+    close.click();
+  });
+  await page.waitForTimeout(500);
+  await expect(box).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // The history is in order: the next work opens, and Back closes it.
+  await openWork(page, isMobile, 2);
+  await page.goBack();
+  await expect(box).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
 
 test('@live an unknown page is a 404 with a way home', async ({ page, isMobile }) => {
@@ -284,7 +315,6 @@ test.describe('keyboard', () => {
     }
     // Skip link, then (on desktop) the name, then the three sections, then the first work.
     expect(seen).toContain('#works');
-    expect(seen).toContain('#exhibitions');
     expect(seen).toContain('#about');
     expect(seen.some((h) => h.startsWith('/img/'))).toBe(true);
   });
@@ -302,6 +332,70 @@ test.describe('on a phone', () => {
       const b = (await img.boundingBox())!;
       expect(b.width).toBeLessThanOrEqual(vp.width);
       expect(b.height).toBeLessThanOrEqual(vp.height * 0.83);
+    }
+  });
+
+  test('dragging a zoomed-in picture looks around it instead of paging', async ({ page, isMobile, browserName }) => {
+    test.skip(!isMobile || browserName !== 'chromium', 'only Chromium can be told to pinch-zoom');
+    await page.goto('/');
+    const box = await openWork(page, isMobile);
+    await expect(box.locator('.stage img')).not.toHaveClass(/pending/);
+    const cdp = await page.context().newCDPSession(page);
+    const drag = async () => {
+      const at = (x: number) => [{ x, y: 350 }];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(300) });
+      for (let x = 285; x >= 90; x -= 15) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(x) });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 3 });
+    await expect(box).toHaveClass(/zoomed/);
+    const left = () => page.evaluate(() => window.visualViewport!.offsetLeft);
+    const before = await left();
+    await drag();
+    await expect.poll(left).toBeGreaterThan(before + 10);
+    await expect(box.locator('.count')).toHaveText(/^1 \//);
+    // Zoomed out again, the same drag turns the page.
+    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
+    await expect(box).not.toHaveClass(/zoomed/);
+    await drag();
+    await expect(box.locator('.count')).toHaveText(/^2 \//);
+  });
+
+  test('held sideways, the enlarged picture is larger than on the page and nothing overlaps it', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'phone projects only');
+    await page.setViewportSize({ width: 750, height: 342 });
+    await page.goto('/');
+    const small = (await page.locator('figure.work img').first().boundingBox())!;
+    const box = await openWork(page, isMobile);
+    const big = (await box.locator('.stage img').boundingBox())!;
+    expect(big.height).toBeGreaterThan(small.height);
+    expect(big.y).toBeGreaterThanOrEqual(0);
+    expect(big.y + big.height).toBeLessThanOrEqual(342);
+    for (const part of ['.lb-close', 'figcaption', '.lb-bar']) {
+      const b = (await box.locator(part).boundingBox())!;
+      expect(b.x >= big.x + big.width || b.x + b.width <= big.x, `${part} beside the picture`).toBe(true);
+      expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(b.y + b.height).toBeLessThanOrEqual(342);
+    }
+  });
+
+  test('held sideways, no text runs under the notch', async ({ page, isMobile, browserName }) => {
+    test.skip(!isMobile || browserName !== 'chromium', 'only Chromium can be given a notch');
+    await page.setViewportSize({ width: 750, height: 342 });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 47, right: 47 } });
+    await page.goto('/');
+    const inside = await page
+      .locator('.intro, .work, h2, .show, .bio, .portrait, .foot p')
+      .evaluateAll((els) => els.map((el) => {
+        const s = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return { what: el.className || el.tagName, left: r.left + parseFloat(s.paddingLeft), right: innerWidth - r.right + parseFloat(s.paddingRight) };
+      }));
+    expect(inside.length).toBeGreaterThan(5);
+    for (const b of inside) {
+      expect(b.left, `${b.what} left`).toBeGreaterThanOrEqual(47);
+      expect(b.right, `${b.what} right`).toBeGreaterThanOrEqual(47);
     }
   });
 

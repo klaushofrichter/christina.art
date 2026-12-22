@@ -76,7 +76,7 @@ configuration it reads is `PORT` (and `APP_VERSION`, stamped by the deploy).
 
 https://klaushofrichter.github.io/christina.art/ is a static copy of the
 released site (Klaus, 2026-11-08: "a backup location").
-`.github/workflows/pages.yml` builds it from `production` after every
+`.github/workflows/pages.yml` builds it from the latest release's tag after every
 successful deploy and daily (exhibitions change sides by date), with
 `scripts/build-pages.ts`: the server's own renderer, every site URL prefixed
 with `/christina.art`, the CSP as a `<meta>` (Pages sends no headers, so no
@@ -177,7 +177,8 @@ After a release, `live-check.yml` runs the `@live` (read-only) part of the
 same suite against https://christinaschwarz.art in Chrome, Android and iPhone,
 including the www and http redirects and the security and cache headers,
 plus Lighthouse, and checks that `/health` and the footer show the release
-just cut. It runs after every successful deploy and daily. The deploy's own
+just cut. It checks out that release's tag, so tests for work not yet released
+never judge the live site. It runs after every successful deploy and daily. The deploy's own
 `curl` smoke test (the documented procedure: version, page, www, quoted in
 the release notes) still runs first; this adds what only a browser sees.
 
@@ -187,7 +188,8 @@ Lighthouse: `scripts/lighthouse-gate.sh <url>`.
 
 ## Versioning and releases
 
-`vYYYY.MM.DD.N`, generated in the deploy from the existing release tags,
+`vYYYY.MM.DD.N`, generated in the deploy (`scripts/next-version.sh`) as one
+above the highest release of the day and the version live on `/health`,
 dated `TZ=America/Chicago`. `package.json` carries no version. The value
 reaches the image as `ARG APP_VERSION` and `/health` reports it; the smoke
 test polls until the live `/health` reports the version that run stamped.

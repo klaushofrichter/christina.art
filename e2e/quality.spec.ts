@@ -99,15 +99,16 @@ test('a phone fetches little, text and pictures together', async ({ page, isMobi
   const text = entries.filter((e) => !e.url.startsWith('/img/') && !/\.(svg|ico|png)$/.test(e.url));
   expect(text.reduce((n, e) => n + e.bytes, 0)).toBeLessThan(40_000);
 
-  // All of it together: about 750 KB today, for six works and a portrait.
+  // On average per picture, so adding works does not use the budget up: about
+  // 110 KB today.
   const pictures = entries.filter((e) => e.url.startsWith('/img/'));
-  expect(pictures.reduce((n, e) => n + e.bytes, 0)).toBeLessThan(1_500_000);
+  expect(pictures.reduce((n, e) => n + e.bytes, 0) / pictures.length).toBeLessThan(150_000);
 });
 
 test('every picture is drawn as wide as its `sizes` says, so the file that fits is fetched', async ({ page, isMobile }) => {
   // The page's `sizes` (src/views/page.ts) and the enlarged view's (site.js)
   // repeat the layout in site.css; nothing else notices when they drift apart.
-  const screens = isMobile ? [page.viewportSize()!] : [500, 650, 740, 1000, 1280, 1920].map((width) => ({ width, height: 900 }));
+  const screens = isMobile ? [page.viewportSize()!, { width: 750, height: 342 }] : [500, 650, 740, 1000, 1280, 1920].map((width) => ({ width, height: 900 }));
   for (const screen of screens) {
     await page.setViewportSize(screen);
     await page.goto('/');
@@ -122,6 +123,24 @@ test('every picture is drawn as wide as its `sizes` says, so the file that fits 
       expect(Math.abs(drawn - promised), `${src} at ${screen.width}px: drawn ${drawn}, sizes ${promised}`).toBeLessThanOrEqual(3);
     }
   }
+});
+
+test('on paper everything shows, dark on white, without the bar', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  await expect(page.locator('.works')).toBeVisible();
+  // As someone who prints right after opening the page, nothing scrolled yet.
+  await page.emulateMedia({ media: 'print', colorScheme: 'dark' });
+  const faded = () =>
+    page
+      .locator('.reveal, .intro h1, .intro .tagline')
+      .evaluateAll((els) => els.filter((e) => getComputedStyle(e).opacity !== '1').map((e) => e.className || e.tagName));
+  await expect.poll(faded).toEqual([]);
+  for (const screenOnly of ['.bar', 'dialog.lightbox']) await expect(page.locator(screenOnly)).toBeHidden();
+  expect(await page.locator('body').evaluate((b) => [getComputedStyle(b).backgroundColor, getComputedStyle(b).color])).toEqual([
+    'rgb(255, 255, 255)',
+    'rgb(43, 40, 37)',
+  ]);
 });
 
 test('no console errors or CSP violations through a full visit', async ({ page, isMobile }) => {
@@ -144,11 +163,10 @@ test.describe('the demo sash', () => {
     test.skip((await sash.count()) === 0, 'content is not placeholder data: no sash');
     await expect(sash).toBeVisible();
     // The links stay tappable: the element at each link's centre is the link.
-    for (const name of ['Works', 'Exhibitions', 'About']) {
-      const link = page.locator('.bar nav').getByRole('link', { name });
+    for (const link of await page.locator('.bar nav a').all()) {
       const b = (await link.boundingBox())!;
       const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.textContent, [b.x + b.width / 2, b.y + b.height / 2]);
-      expect(hit).toBe(name);
+      expect(hit).toBe(await link.textContent());
     }
     // And the rotated band starts clear of the last link.
     const about = (await page.locator('.bar nav a').last().boundingBox())!;
